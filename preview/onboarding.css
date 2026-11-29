@@ -153,4 +153,16 @@ html.kb-tiny #setup.cl-onboard[data-step=suName] #juniStage{display:none}
 #game.kit-on > .tr-gbix{ display:none !important; }
 /* The slotted stage fills the kit content region; the frame already supplies outer padding. */
 #game > #gameKit #gameStage{ padding-top:6px; }
+/* When a kit overlay is live (.kit-on on the section), hide the old toy/classroom chrome it replaces
+   — the old wooden top bar, the cl-sign Juni bubble, the sky/moon figure, the old mascots. The kit is
+   opaque and covers the screen; the old chrome had a higher stacking order and bled through on top.
+   Everything slotted into the kit lives inside the kit element, so it is unaffected; real dialogs
+   (#shopAsk, #speedPop) are kept. #game keeps its own specific rules above (so the results card shows). */
+#room.kit-on > :not(#roomKit),
+#play.kit-on > :not(#playKit),
+#album.kit-on > :not(#albumKit),
+#readTeach.kit-on > :not(#rtKit),
+#lesson.kit-on > :not(#lesKit){ display:none !important; }
+#shop.kit-on > :not(#shopKit):not(#shopAsk){ display:none !important; }
+#drill.kit-on > :not(#drillKit):not(#speedPop){ display:none !important; }
 #who > #whoKit[hidden]{ display:none !important; }
