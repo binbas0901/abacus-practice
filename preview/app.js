@@ -2006,7 +2006,8 @@ const PB = {
     if (vid && window.BIX_LINES && window.BIX_LINES[vid]) Fun.BixVoice.play(vid, this.el());
     else if (Fun.BixVoice.enabled()){ Fun.BixVoice.stop(); Speaker.sayDevice(c.text); }
   },
-  draw(mood){ const f=this.el().querySelector('.tp-bixfig'); if (f.dataset.mood!==mood){ f.dataset.mood=mood; f.innerHTML=bixArt(mood, 200); } },
+  draw(mood){ const f=this.el().querySelector('.tp-bixfig'); if (!f) return; const pose=(typeof BIXI_POSE!=='undefined' && BIXI_POSE[mood])||'wave'; let b=f.querySelector('ab-bixi');
+    if (!b){ f.innerHTML=`<ab-bixi pose="${pose}" size="200"></ab-bixi>`; f.dataset.mood=mood; } else if (f.dataset.mood!==mood){ f.dataset.mood=mood; b.setAttribute('pose', pose); } },   // new ab-bixi (was old bixArt)
   // set the line Bix comes back to (the instruction for this problem)
   setBase(text, mood, vid){ this.base={text, mood:mood||'happy', vid:vid||null}; this.show(text, mood, vid); },
   // say(text, mood, vid, ms): a reaction; after ms he returns to the base line
@@ -2477,7 +2478,7 @@ function feedState(){ const F=Fun.data; if (!F.feed || F.feed.day!==todayKey()) 
 function renderEnergy(){
   const el=$('#drillEnergy'); if (!el) return;
   const s=feedState(), pct=Math.min(1, s.n/FEED_GOAL)*100;
-  const face=el.querySelector('.tp-en-face'); if (face && !face.firstChild) face.innerHTML=bixArt('happy', 34);
+  const face=el.querySelector('.tp-en-face'); if (face && !face.querySelector('ab-bixi')) face.innerHTML='<ab-bixi pose="wave" size="34"></ab-bixi>';
   const fill=el.querySelector('.tp-en-fill'); if (fill) fill.style.width=pct+'%';
   el.classList.toggle('full', !!s.full);
   el.setAttribute('aria-label', 'Bixi’s snack bar: ' + (s.full ? 'full' : s.n + ' of ' + FEED_GOAL));
@@ -2761,7 +2762,7 @@ const ReadTeach = (function(){
   // Bixi is the classmate who reacts. To keep ONE voice at a time, success = an instant silent bounce; his spoken
   // cheer (cheerBix) is played only AFTER Juni's verdict and is given time to finish before the next line.
   const BX_CHEERS=['bx_rt_nice','bx_rt_yes','bx_rt_got','bx_rt_woo','bx_rt_cool','bx_rt_me'];
-  function bixReact(state,ms){ try{ Fun.Mascot.react($bix(), state||'cheer', ms); }catch(e){} }
+  function bixReact(state,ms){ try{ bixiReact($bix(), state||'cheer', ms); }catch(e){} }
   function bixSay(id,ms){ try{ Fun.Mascot.say($bix(), (window.BIX_LINES&&window.BIX_LINES[id])||'', ms||1800, id); }catch(e){} }
   const pickCheer=()=>BX_CHEERS[Math.floor(Math.random()*BX_CHEERS.length)];
   async function cheerBix(){ bixReact('cheer'); bixSay(pickCheer(),1600); await sleep(1150); }   // spoken cheer after Juni; finishes before the next line
@@ -2925,7 +2926,7 @@ const ReadTeach = (function(){
     try { Speaker.unlock && Speaker.unlock(); } catch(e){}
     try { Fun.BixVoice && Fun.BixVoice.load && Fun.BixVoice.load(); } catch(e){}   // preload Bixi's (Gigi) voice for the lesson
     try { toySky($sky()); } catch(e){}
-    try { toyBix($bix(), 'happy', {size:132, keep:false}); } catch(e){}
+    try { bixiMount($bix(), 132); } catch(e){}
     bixIdleStart();
     const title = (typeof L1_LABELS!=='undefined' && L1_LABELS[teachMode==='make'?'listening':'reading']) || (teachMode==='make'?'Make the number':'Read the beads');
     const t=$('#rtTitle'); if (t) t.textContent = title;
@@ -3494,7 +3495,7 @@ window.__drillAnswer = async(v)=>{ setEntry(String(v)); await submit(); };   // 
 // Test hook: Bixi's snack bar — live state plus the goal and streak, for the energy-bar suite.
 window.__energy = ()=>{ const el=document.querySelector('#drillEnergy'), s=feedState(); return { n:s.n, full:!!s.full, goal:FEED_GOAL, streak:feedStreak, width: el?el.querySelector('.tp-en-fill').style.width:null, vis: el?getComputedStyle(el).visibility:null }; };
 window.__setFeedDay = d=>{ feedState(); Fun.data.feed.day=d; Fun.save(); };   // test hook: age the snack bar to another day
-const APP_VERSION='2.0.0';
+const APP_VERSION='2.0.1';
 { const _v=document.getElementById('ver'); if (_v) _v.textContent='v'+APP_VERSION; }   // show the real version on Home so updates are visible at a glance
 // Bixi's reserved speech card (home/play/room): give each his face once; his lines render here instead of a bubble that floats over Juni.
 ['bixHomeCard','bixPlayCard','bixRoomCard'].forEach(id=>{ const c=document.getElementById(id), f=c&&c.querySelector('.bix-card-face'); if (f && !f.firstChild){ try{ f.innerHTML=bixArt('happy',34); }catch(e){} } });
