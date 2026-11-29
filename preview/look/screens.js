@@ -1240,9 +1240,10 @@
         .sky{position:absolute;left:0;right:0;top:0;height:17%;z-index:0;border-radius:0 0 50% 50%/0 0 40px 40px;pointer-events:none}
         .wrap{position:relative;z-index:1;height:100%;display:flex;flex-direction:column}
         slot{display:contents}   /* slotted .tp-top/.tp-body/energy become direct flex items -> original flow preserved */
-        /* Below the control bar (exit/gear/rod), on the left, clear of the right-side rod — mirrors the
-           original #drill .tp-jbub so it never covers the back button or settings gear. */
-        .juni{position:absolute;left:clamp(16px,3vw,44px);top:calc(var(--toy-wall-h, 128px) - 18px);max-width:min(42%,400px);z-index:4;pointer-events:none}
+        /* Top-CENTER, in the clear gap between the back button (far left) and the rod/pill (right),
+           and high enough to stay above the problem board below. Avoids every control and the board. */
+        .juni{position:absolute;top:clamp(4px,1vh,14px);left:clamp(150px,19vw,250px);max-width:min(32vw,380px);z-index:4;pointer-events:none}
+        .juni ab-bubble{font-size:16px}
         .juni[hidden]{display:none}
         </style>
         <div class="sky">${STARS}</div>
