@@ -282,7 +282,7 @@
       el('rect', { x: 0, y: 0, width: W, height: G.H, rx: 14, class: 'abx-frame', style: 'fill:url(#abx-g-frame) #7A4A24' }, svg);
       el('rect', { x: 0, y: 0, width: W, height: G.H, rx: 14, class: 'abx-grain', style: 'fill:url(#toy-p-grain) none' }, svg);   // the kit's wood-grain tile, when the Toy kit is on the page
       el('rect', { x: 2, y: 2, width: W - 4, height: G.H - 4, rx: 12, class: 'abx-bevel' }, svg);
-      el('rect', { x: G.FR, y: G.FR, width: W - 2 * G.FR, height: G.H - 2 * G.FR, rx: 4, class: 'abx-inner', style: 'fill:url(#abx-g-tray) #DDBB86' }, svg);
+      el('rect', { x: G.FR, y: G.FR, width: W - 2 * G.FR, height: G.H - 2 * G.FR, rx: 4, class: 'abx-inner', style: 'fill:#FBF1E2' }, svg);
       el('rect', { x: G.FR, y: G.FR, width: W - 2 * G.FR, height: 9, class: 'abx-innershade' }, svg);
       el('rect', { x: G.FR, y: G.FR, width: 7, height: G.H - 2 * G.FR, class: 'abx-innershade' }, svg);
       const rodsG = el('g', {}, svg);
@@ -300,8 +300,8 @@
           el('rect', { x: -G.ROD / 2, y: -G.P / 2, width: G.ROD, height: G.P, class: 'abx-hit' }, b);   // the tap slot: wider than the drawn bead
           // lacquer: natural wood at rest; a red (earth) or golden (heaven) coat fades in when the bead counts
           el('path', { d: LENS, class: 'abx-beadcast', transform: 'translate(2.2 3.4)' }, b);
-          el('path', { d: LENS, class: 'abx-lens', style: 'fill:url(#abx-lac-wood) #E3BE8A' }, b);
-          el('path', { d: LENS, class: 'abx-lac', style: kind === 'h' ? 'fill:url(#abx-lac-gold) #F2B632' : 'fill:url(#abx-lac-red) #E5402F' }, b);
+          el('path', { d: LENS, class: 'abx-lens', style: kind === 'h' ? 'fill:url(#abx-lac-red) #E0584A' : 'fill:url(#abx-lac-gold) #FFD84D' }, b);   // always coloured: red heaven, yellow earth (new kit look)
+          el('path', { d: LENS, class: 'abx-lac', style: 'fill:transparent' }, b);   // overlay now used only for right/wrong answer feedback (see abacus-input.css)
           // lacquer shading, as on the kit's beads: the lower cone falls into shade under the ridge, a soft bloom and one hard specular sit top-left
           el('path', { d: LENS_LOW, class: 'abx-shade' }, b);
           el('path', { d: 'M-26.8,0 Q0,3.8 26.8,0', class: 'abx-shine' }, b);

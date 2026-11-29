@@ -846,6 +846,10 @@ document.addEventListener('click', e=>{
 /* ---- Toy Table look for home, who, gate and first-run setup (TOY.* in toykit.js, styles in toy-home.css) ---- */
 // Bix everywhere is Fun.Mascot (fun.js), which draws TOY.bix; rest(el, mood) mounts him once and sets his resting pose.
 const toyBix = (el, rest, opts)=>Fun.Mascot.rest(el, rest, Object.assign({size:96, keep:true}, opts||{}));
+// New-kit Bixi (ab-bixi, look/characters.js) for the lesson/practice stages. Mood -> pose, then back to resting.
+const BIXI_POSE = { happy:'wave', oops:'confused', dizzy:'confused', think:'confused', cheer:'cheer', proud:'cheer', wave:'wave', giggle:'giggle' };
+function bixiMount(el, size){ if (el && !el.querySelector('ab-bixi')) el.innerHTML = `<ab-bixi pose="wave" size="${size||116}"></ab-bixi>`; }
+function bixiReact(el, mood, ms=1300){ const b = el && el.querySelector('ab-bixi'); if (!b) return; b.setAttribute('pose', BIXI_POSE[mood] || 'wave'); if (ms){ clearTimeout(b._rt); b._rt = setTimeout(()=>{ b.setAttribute('pose','wave'); }, ms); } }
 // Today's steps are three lacquer beads on a rod: 1 red, 2 mustard, 3 indigo (the same colours as their number chips).
 // A finished bead turns teal with a tick; the next one glows.
 const STEP_COLORS = ['red','mustard','indigo'], KID_COLORS = ['red','indigo','teal','mustard'], NUM_WORD = ['No','One','Two','Three','Four','Five'];
@@ -1490,7 +1494,7 @@ function startLesson(n, from){
   L = { node:n, phase:'intro', page:0, pages:null, demoIdx:0, watchIdx:0, anatIdx:0, fingerIdx:0, step:0, guidedIdx:0, steps:null, busy:false, marks:[], did:0, skipped:0, tries:0 };
   if (n.id==='beads') L.phase='anatomy';   // first lesson opens by introducing the abacus and its parts, before the "worth 5 / worth 1" card
   $('#lessonTitle').textContent=n.title; $('#capFriends').innerHTML=friendsHtml(n);
-  toyBix($('#bixLesson'), 'happy', {size:116, keep:false, bubble:false}); toySky($('#lessonSky'));   // Bixi is the small classmate; Juni (the moon) leads
+  bixiMount($('#bixLesson'), 116); toySky($('#lessonSky'));   // Bixi is the small classmate (new ab-bixi); Juni (the moon) leads
   $('#lesson').classList.add('cl-juni-forward'); wireMoonTap('#lessonSky');   // Juni leans in from the window to lead
   $('#lessonCap').classList.add('cl-bubble'); $('#lessonCap').dataset.who='juni';   // the board is Juni's: she leads the lesson
   $('#bixiBubble').classList.remove('on'); $('#bixiBubble').dataset.who='bixi';
@@ -1701,7 +1705,7 @@ async function renderLesson(){
     cap('Help Bixi', `It's Bixi's turn to try <b>${probHtml(ex.label)}</b>. Let's watch.`, ex.label);
     (async()=>{
       await sleep(700); if (tok!==animToken || L.phase!=='help') return;
-      lessonAb.poke(wrong); Fun.Mascot.react($('#bixLesson'), 'oops', 1400); CL() && CL().move($('#bixLesson'), 'dizzy');
+      lessonAb.poke(wrong); bixiReact($('#bixLesson'), 'oops', 1400); CL() && CL().move($('#bixLesson'), 'dizzy');
       bixiSay((sc.bixi_wrong||{}).id, {text:(sc.bixi_wrong||{}).text, ms:4200});
       await sleep(1800); if (tok!==animToken || L.phase!=='help') return;
       L.helpStage='ask'; L.busy=false; lessonAb.poke(ex.start); lessonAb.setReadOnly(false);
@@ -1712,9 +1716,9 @@ async function renderLesson(){
     return;
   }
   if (L.phase==='done' && !lessonLearned()){   // mostly skipped: kind words, no sticker, no golden bead, the Today step stays open
-    cap('Good try!', `Good practice! Every try makes you stronger. Let’s do <b>${esc(n.title)}</b> again later.`, ''); lessonBtn('OK', 'check'); Fun.Mascot.react($('#bixLesson'), 'happy', 1600);
+    cap('Good try!', `Good practice! Every try makes you stronger. Let’s do <b>${esc(n.title)}</b> again later.`, ''); lessonBtn('OK', 'check'); bixiReact($('#bixLesson'), 'happy', 1600);
     if (!L.told){ L.told=true; juniNarrate('j_end_good'); } return; }
-  if (L.phase==='done'){ cap('Done!', `You learned <b>${esc(n.title)}</b>. Now practise it with Look and Listen.`, '*'); lessonBtn('Finish', 'check'); node(n.id).lesson=true; saveProgress(); Sfx.star(); Fun.Mascot.react($('#bixLesson'), 'cheer', 2400); if (!L.awarded){ L.awarded=true; Fun.confetti(70); const cl=(lessonScript(n.id)||{}).close; if (cl) juniNarrate(cl.id); else lessonSay('lesson_done'); setTimeout(()=>activityDone('lesson'), 2600); } return; }
+  if (L.phase==='done'){ cap('Done!', `You learned <b>${esc(n.title)}</b>. Now practise it with Look and Listen.`, '*'); lessonBtn('Finish', 'check'); node(n.id).lesson=true; saveProgress(); Sfx.star(); bixiReact($('#bixLesson'), 'cheer', 2400); if (!L.awarded){ L.awarded=true; Fun.confetti(70); const cl=(lessonScript(n.id)||{}).close; if (cl) juniNarrate(cl.id); else lessonSay('lesson_done'); setTimeout(()=>activityDone('lesson'), 2600); } return; }
 }
 $('#lessonHint').innerHTML=TOY.icon('eye', 30, 'currentColor')+'<span class="toy-block-label">Show me</span>';
 let animToken=0;
@@ -1802,7 +1806,7 @@ function onLessonBeads(v){
   if (L.phase==='help'){
     if (L.helpStage!=='ask' || v!==L.target) return;              // only the child's fix counts
     clearTimeout(L.skipT); $('#lessonNext').style.visibility='hidden'; L.marks[turnIdx()]=true; L.did++; L.won=true; L.helpStage='done';
-    const sc=lessonScript(L.node.id)||{}; Sfx.ok(); Fun.Mascot.react($('#bixLesson'), 'cheer', 1800);
+    const sc=lessonScript(L.node.id)||{}; Sfx.ok(); bixiReact($('#bixLesson'), 'cheer', 1800);
     cap('Help Bixi', `<b>${v}</b> — that's it. You put it right.`, '');
     bixiSay((sc.bixi_thanks||{}).id, {text:(sc.bixi_thanks||{}).text, ms:4000});
     lessonAb.clearHighlights(); L.busy=true;
@@ -1811,7 +1815,7 @@ function onLessonBeads(v){
   }
   if (L.phase==='numbers' || L.phase==='guided'){
     if (L.ownerTurn){   // owner: they did it on their own abacus and are now mirroring it here. Reaching the target confirms it, then "I did it" advances.
-      if (v===L.target && !L.ownerReady){ L.ownerReady=true; clearTimeout(L.skipT); Sfx.ok(); Fun.Mascot.react($('#bixLesson'), 'happy');
+      if (v===L.target && !L.ownerReady){ L.ownerReady=true; clearTimeout(L.skipT); Sfx.ok(); bixiReact($('#bixLesson'), 'happy');
         const pr=nextPraise(); cap('Yes!', `<b>${v}</b> — ${pr.text} Tap <b>I did it</b>.`); juniNarrate(pr.k); capVoice(pr.k,'juni'); lessonBtn('I did it', 'play'); }
       else if (v!==L.target && L.ownerReady){ L.ownerReady=false; $('#lessonNext').style.visibility='hidden'; }   // moved off the answer: hide the confirm until it matches again
       return;
@@ -1822,7 +1826,7 @@ function onLessonBeads(v){
     if (v===L.target){ clearTimeout(L.skipT); $('#lessonNext').style.visibility='hidden'; L.marks[turnIdx()]=true; L.did++; L.won=true; Sfx.ok();
       const pr=nextPraise();   // Juni (the teacher) gives a different word of encouragement each time — never Bixi, never the same line twice running
       cap('Yes!', `<b>${v}</b> — ${pr.text}`); juniNarrate(pr.k); capVoice(pr.k,'juni');
-      Fun.Mascot.react($('#bixLesson'), 'happy'); lessonAb.clearHighlights(); L.busy=true; setTimeout(()=>{ L.busy=false; advanceLesson(); }, 900); }
+      bixiReact($('#bixLesson'), 'happy'); lessonAb.clearHighlights(); L.busy=true; setTimeout(()=>{ L.busy=false; advanceLesson(); }, 900); }
   }
 }
 function leaveLesson(){ animToken++;
@@ -1878,7 +1882,7 @@ function advanceLesson(){
 function ownerTurnDone(){
   if (!L || L.busy || !L.ownerTurn || !L.ownerReady) return;   // only once they've shown the right answer on screen
   L.ownerTurn=false; L.ownerReady=false; $('#lessonNext').style.visibility='hidden'; L.marks[turnIdx()]=true; L.did++; L.won=true; Sfx.ok();
-  const pr=nextPraise(); cap('Great!', pr.text); juniNarrate(pr.k); capVoice(pr.k,'juni'); Fun.Mascot.react($('#bixLesson'), 'happy');
+  const pr=nextPraise(); cap('Great!', pr.text); juniNarrate(pr.k); capVoice(pr.k,'juni'); bixiReact($('#bixLesson'), 'happy');
   L.busy=true; setTimeout(()=>{ L.busy=false; advanceLesson(); }, 800);
 }
 $('#lessonNext').addEventListener('click', ()=>{ if (L.won) return; if (L.ownerTurn && (L.phase==='numbers'||L.phase==='guided')){ if (L.ownerReady) return ownerTurnDone(); return advanceLesson(); } advanceLesson(); });   // owner: "I did it" (shown it on screen) finishes the turn; otherwise Skip advances. (On-screen path: the step she got right moves on by itself.)
@@ -3490,7 +3494,7 @@ window.__drillAnswer = async(v)=>{ setEntry(String(v)); await submit(); };   // 
 // Test hook: Bixi's snack bar — live state plus the goal and streak, for the energy-bar suite.
 window.__energy = ()=>{ const el=document.querySelector('#drillEnergy'), s=feedState(); return { n:s.n, full:!!s.full, goal:FEED_GOAL, streak:feedStreak, width: el?el.querySelector('.tp-en-fill').style.width:null, vis: el?getComputedStyle(el).visibility:null }; };
 window.__setFeedDay = d=>{ feedState(); Fun.data.feed.day=d; Fun.save(); };   // test hook: age the snack bar to another day
-const APP_VERSION='4.124';
+const APP_VERSION='4.125';
 { const _v=document.getElementById('ver'); if (_v) _v.textContent='v'+APP_VERSION; }   // show the real version on Home so updates are visible at a glance
 // Bixi's reserved speech card (home/play/room): give each his face once; his lines render here instead of a bubble that floats over Juni.
 ['bixHomeCard','bixPlayCard','bixRoomCard'].forEach(id=>{ const c=document.getElementById(id), f=c&&c.querySelector('.bix-card-face'); if (f && !f.firstChild){ try{ f.innerHTML=bixArt('happy',34); }catch(e){} } });
