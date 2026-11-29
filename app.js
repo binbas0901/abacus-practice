@@ -1039,6 +1039,7 @@ async function activityDone(kind, info={}){
 let playKitWired = false;
 function drivePlayKit(){
   const el = document.getElementById('playKit'); if (!el || !el.configure) return;
+  document.getElementById('play').classList.add('kit-on');   // hide old toy/classroom chrome behind the kit
   const best = Fun.data.best || {};
   const popTotal = best.popTotal || best.pop || 0;   // mirror games.js popTotal(best)
   const ICON = { pop:'game_pop', reader:'game_reader', build:'game_build' };   // custom game marks matching the illustrations
@@ -1085,6 +1086,7 @@ function goPlay(){ stopVoices(); Games.renderHub(); drivePlayKit(); toySky('#pla
 let albumKitWired = false;
 function driveAlbumKit(){
   const el = document.getElementById('albumKit'); if (!el || !el.configure) return;
+  document.getElementById('album').classList.add('kit-on');   // hide old toy chrome behind the kit
   const packs = Fun.PACKS.map(p => {
     const got = p.items.filter((_, i) => Fun.data.stickers[p.id + ':' + i]).length;
     return {
@@ -1170,6 +1172,7 @@ $('#roomWishIc').innerHTML = TOY.icon('star', 30, '#4A2C06');
 let roomKitWired = false;
 function driveRoomKit(){
   const el = document.getElementById('roomKit'); if (!el || !el.configure) return;
+  document.getElementById('room').classList.add('kit-on');   // hide old toy/classroom chrome behind the kit
   const garden = document.getElementById('roomGarden'), jar = document.getElementById('jar');
   if (garden && garden.getAttribute('slot') !== 'garden') garden.setAttribute('slot', 'garden');
   if (jar && jar.getAttribute('slot') !== 'jar') jar.setAttribute('slot', 'jar');
@@ -1496,7 +1499,7 @@ function startLesson(n, from){
   let friendly=false; try{ friendly=[...(n.demos||[]), ...(n.guided||[])].some(pr=>friendOfSteps(lessonStep(n, pr).steps)); }catch(e){}
   $('#lesson').classList.toggle('may-pair', friendly); $('#lesson').dataset.rods=rods;
   $('#lessonPair').dataset.k=''; lessonPair(n.family && n.demos ? friendOfSteps(lessonStep(n, n.demos[0]).steps) : null);
-  const lk=document.getElementById('lesKit'); if (lk) lk.hidden=false;   // reveal the new-kit frame (old chrome stays behind as fallback)
+  const lk=document.getElementById('lesKit'); if (lk){ lk.hidden=false; document.getElementById('lesson').classList.add('kit-on'); }   // reveal the new-kit frame + hide old chrome behind it
   show('lesson'); renderLesson();
 }
 // One demo/guided pair of any skill -> {start, target, label, op, steps} (Curriculum.lessonStep knows multiplication).
@@ -2225,7 +2228,7 @@ async function startDrill(m, n){
 }
 // Show only the stage for the current mode (Look: number tiles; Listen: the listening card; Flash: the flash card). Used by drills, the fix pass and level tests.
 function setStages(){
-  { const dk=document.getElementById('drillKit'); if (dk) dk.hidden=false; }   // reveal the new-kit frame (old chrome stays behind as fallback)
+  { const dk=document.getElementById('drillKit'); if (dk){ dk.hidden=false; document.getElementById('drill').classList.add('kit-on'); } }   // reveal the new-kit frame + hide old chrome behind it
   $('#problemArea').innerHTML='';
   $('#problemArea').style.display = mode==='visual'?'':'none';
   $('#listenStage').style.display = mode==='listen'?'':'none';
@@ -2922,7 +2925,7 @@ const ReadTeach = (function(){
     bixIdleStart();
     const title = (typeof L1_LABELS!=='undefined' && L1_LABELS[teachMode==='make'?'listening':'reading']) || (teachMode==='make'?'Make the number':'Read the beads');
     const t=$('#rtTitle'); if (t) t.textContent = title;
-    const rtk=document.getElementById('rtKit'); if (rtk){ if (rtk.setTitle) rtk.setTitle(title); rtk.hidden=false; }   // show the new-kit chrome (old markup stays behind as fallback)
+    const rtk=document.getElementById('rtKit'); if (rtk){ if (rtk.setTitle) rtk.setTitle(title); rtk.hidden=false; document.getElementById('readTeach').classList.add('kit-on'); }   // show the new-kit chrome + hide old chrome behind it
     const host=$('#rtAbacus');
     if (!ab){ ab=DemoAbacus(host, {rods:1, readout:false, onBead:()=>Sfx.tap(), onChange:(v)=>{ if (ab && ab._rtOnChange) ab._rtOnChange(v); }}); }
     ab.reset(); ab.setReadOnly(true); $count().textContent=''; clearPad(); showNext(false);
@@ -3493,7 +3496,7 @@ window.__drillAnswer = async(v)=>{ setEntry(String(v)); await submit(); };   // 
 // Test hook: Bixi's snack bar — live state plus the goal and streak, for the energy-bar suite.
 window.__energy = ()=>{ const el=document.querySelector('#drillEnergy'), s=feedState(); return { n:s.n, full:!!s.full, goal:FEED_GOAL, streak:feedStreak, width: el?el.querySelector('.tp-en-fill').style.width:null, vis: el?getComputedStyle(el).visibility:null }; };
 window.__setFeedDay = d=>{ feedState(); Fun.data.feed.day=d; Fun.save(); };   // test hook: age the snack bar to another day
-const APP_VERSION='4.119';
+const APP_VERSION='4.120';
 { const _v=document.getElementById('ver'); if (_v) _v.textContent='v'+APP_VERSION; }   // show the real version on Home so updates are visible at a glance
 // Bixi's reserved speech card (home/play/room): give each his face once; his lines render here instead of a bubble that floats over Juni.
 ['bixHomeCard','bixPlayCard','bixRoomCard'].forEach(id=>{ const c=document.getElementById(id), f=c&&c.querySelector('.bix-card-face'); if (f && !f.firstChild){ try{ f.innerHTML=bixArt('happy',34); }catch(e){} } });

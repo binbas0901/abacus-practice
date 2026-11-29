@@ -135,6 +135,7 @@
   let shopKitWired = false;
   function driveShopKit() {
     const el = document.getElementById('shopKit'); if (!el || !el.configure) return;
+    document.getElementById('shop').classList.add('kit-on');   // hide old toy chrome behind the kit
     const w = wallet(), g = goal(), top = featured();
     const ordered = (top ? [top] : []).concat(list().slice().sort((a, b) => a.price - b.price).filter(t => !top || t.id !== top.id));
     el.configure({
