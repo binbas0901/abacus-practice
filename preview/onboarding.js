@@ -127,6 +127,20 @@
     if (!w._wired) { w._wired = true; w.addEventListener('ab-action', e => { if (e.detail && e.detail.action === 'submit') welcomeGo(); }); }
     const begin = () => { if (my !== token || state.introDone) return; state.introDone = true; welcomeIntro(my); };
     setTimeout(begin, 80);
+    // iOS blocks audio until the first user gesture, so the welcome greeting is silent on load (the text still shows,
+    // and every later screen speaks because a tap has unlocked audio by then). Unlock on the first finger-lift/click
+    // and (re)play the greeting so Juni's voice comes up on this first screen too. Fires once.
+    const a0 = App();
+    if (!(a0 && a0.Speaker && a0.Speaker.gestured)) {
+      const onFirst = () => {
+        document.removeEventListener('pointerup', onFirst, true);
+        document.removeEventListener('click', onFirst, true);
+        try { App().unlock(); } catch (e) {}
+        setTimeout(() => { if (my === token && welcomeShown()) { state.introDone = true; welcomeIntro(my); } }, 40);
+      };
+      document.addEventListener('pointerup', onFirst, true);
+      document.addEventListener('click', onFirst, true);
+    }
     return true;
   }
   function welcomeGo() {
