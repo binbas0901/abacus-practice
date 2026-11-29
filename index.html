@@ -14,17 +14,17 @@
 <link rel="icon" href="icon.png">
 
 
-<link rel="stylesheet" href="look/tokens.css?v=4.122">
-<link rel="stylesheet" href="styles.css?v=4.122">
-<link rel="stylesheet" href="abacus-input.css?v=4.122">
-<link rel="stylesheet" href="toy.css?v=4.122">
-<link rel="stylesheet" href="toy-home.css?v=4.122">
-<link rel="stylesheet" href="toy-practice.css?v=4.122">
-<link rel="stylesheet" href="toy-door.css?v=4.122">
-<link rel="stylesheet" href="toy-room.css?v=4.122">
-<link rel="stylesheet" href="toy-grown.css?v=4.122">
-<link rel="stylesheet" href="classroom.css?v=4.122">
-<link rel="stylesheet" href="onboarding.css?v=4.122">
+<link rel="stylesheet" href="look/tokens.css?v=4.123">
+<link rel="stylesheet" href="styles.css?v=4.123">
+<link rel="stylesheet" href="abacus-input.css?v=4.123">
+<link rel="stylesheet" href="toy.css?v=4.123">
+<link rel="stylesheet" href="toy-home.css?v=4.123">
+<link rel="stylesheet" href="toy-practice.css?v=4.123">
+<link rel="stylesheet" href="toy-door.css?v=4.123">
+<link rel="stylesheet" href="toy-room.css?v=4.123">
+<link rel="stylesheet" href="toy-grown.css?v=4.123">
+<link rel="stylesheet" href="classroom.css?v=4.123">
+<link rel="stylesheet" href="onboarding.css?v=4.123">
 </head>
 <body>
 <div id="app">
@@ -55,7 +55,7 @@
     <div class="th-bowl"><span class="th-bowl-art" id="homeBowl" aria-hidden="true"></span><span class="toy-chip th-beadchip" id="roomBeads" aria-label="golden beads"></span></div>
   </div>
   <div id="bixHomeCard" class="bix-card" role="status" aria-live="polite"><span class="bix-card-face" aria-hidden="true"></span><span class="ctext"></span></div>
-  <div id="ver" class="th-ver">v4.122</div>
+  <div id="ver" class="th-ver">v4.123</div>
   </div>
 </section>
 
@@ -456,15 +456,10 @@
   </div>
 
   <nav class="gu-nav" aria-label="Settings">
-    <a href="#guSetup">Set-up</a><a href="#guSkills">Skills</a><a href="#guKids">Children</a><a href="#guTreats">Treats</a><a href="#guPractice">Practice</a><a href="#guVoices">Bix &amp; voices</a><a href="#guLog">Sessions</a><a href="#guBackup">Backup</a>
+    <a href="#guSkills">Skills</a><a href="#guKids">Children</a><a href="#guTreats">Treats</a><a href="#guPractice">Practice</a><a href="#guVoices">Bix &amp; voices</a><a href="#guLog">Sessions</a><a href="#guBackup">Backup</a>
   </nav>
 
   <div class="gu-panels">
-  <section class="toy-paper gu-panel wide" id="guSetup" aria-labelledby="guSetupH">
-    <h2 id="guSetupH">Set-up checklist</h2>
-    <div class="checkl" id="setupList"></div>
-  </section>
-
   <section class="toy-paper gu-panel wide" id="guSkills" aria-labelledby="guSkillsH">
     <h2 id="guSkillsH">Where they are</h2>
     <div class="field"><label for="sNode">Current skill<span class="hint">Everything before it counts as learned. Change this if your child already knows more.</span></label><select id="sNode"></select></div>
@@ -513,10 +508,12 @@
     <h3>Listening</h3>
     <div class="field gu-slide"><label for="sGap">Pause between numbers<span class="hint">The silence after one number before the next is said, and before “equals”. The child can also change this, and the voice speed, on the Listen screen: these are the same two settings.</span></label><div><input type="range" id="sGap" min="0.05" max="1.2" step="0.05"><span class="val" id="sGapV"></span></div></div>
     <div class="field gu-slide"><label for="sRate">Voice speed<span class="hint">100% is the voice as it was recorded. Faster or slower keeps the pitch.</span></label><div><input type="range" id="sRate" min="0.7" max="1.5" step="0.1"><span class="val" id="sRateV"></span></div></div>
-    <div class="field"><label>Say "plus" before added numbers<span class="hint">Off = only "minus" is spoken</span></label><button class="switch" id="sSayPlus" aria-label="Say plus before added numbers"></button></div>
+    <div class="field gu-slide"><label for="sPause">Pause before "Your answer?"</label><div><input type="range" id="sPause" min="0" max="5" step="0.5"><span class="val" id="sPauseV"></span></div></div>
     <div class="field"><label for="sVoice">Voice<span class="hint">"Recorded" voices are family members' own recordings. "Device" uses the iPad's own voice.</span></label><div><select id="sVoice"></select> <button class="btn small ghost" id="sVoiceTest">Test</button></div></div>
+    <details class="gu-adv" id="recAdv">
+      <summary><span class="gu-adv-t">Record family voices</span><span class="gu-adv-sub">Optional — use a parent or grandparent's voice to read the numbers</span></summary>
     <div class="recpanel" id="recPanel">
-      <div class="note">Record family voices. Each person records the same 33 short words once (about 3 minutes), and “equals” if they like; the app builds every number from them. Pick a voice above, or "Take turns" once two or more people have finished.</div>
+      <div class="note">Each person records the same 33 short words once (about 3 minutes), and “equals” if they like; the app builds every number from them. Pick the voice above, or "Take turns" once two or more people have finished.</div>
       <div class="recrow"><input id="recNew" type="text" placeholder="Add a person, e.g. Mom" class="txt" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"><button class="btn small" id="recAdd"><span class="gu-ic" data-ic="plus"></span>Add person</button></div>
       <div class="recrow" id="recWhoRow"><label class="note gu-reclabel" for="recWho">Recording for</label><select id="recWho" class="txt"></select><label class="note" for="recName">Name</label><input id="recName" type="text" class="txt gu-recname" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"><button class="btn small ghost" id="recDelete">Delete person</button></div>
       <div id="recBody">
@@ -525,7 +522,7 @@
       </div>
       <div class="note" id="recStatus"></div>
     </div>
-    <div class="field gu-slide"><label for="sPause">Pause before "Your answer?"</label><div><input type="range" id="sPause" min="0" max="5" step="0.5"><span class="val" id="sPauseV"></span></div></div>
+    </details>
   </section>
 
   <section class="toy-paper gu-panel wide" id="guLog" aria-labelledby="guLogH">
@@ -553,12 +550,6 @@
     <h2 id="guSoundH">Sound check</h2>
     <p class="hint">No sound? Check the iPad volume and that the side switch or Control Centre is not on silent, then tap Test sound.</p>
     <div class="row gu-row"><button class="btn small ghost" id="soundTest"><span class="gu-ic" data-ic="speaker"></span>Test sound</button></div>
-    <div class="gu-diag" id="guDiag" hidden>
-      <h3>Diagnostics</h3>
-      <div class="note" id="diagState"></div>
-      <div class="row gu-row"><button class="btn small ghost" id="diagTts">Test device voice</button><button class="btn small ghost" id="diagBeep">Test beep</button></div>
-      <textarea id="diagLog" readonly placeholder="Sound log appears here" aria-label="Sound log"></textarea>
-    </div>
   </section>
   </div>
   <footer class="gu-foot"><span class="gu-sign" id="guSign" aria-hidden="true"></span><button class="gu-ver" id="guVer" type="button" aria-label="App version"></button></footer>
@@ -566,27 +557,27 @@
 </section>
 
 </div>
-<script src="store.js?v=4.122"></script>
-<script src="toykit.js?v=4.122"></script>
-<script src="toystickers.js?v=4.122"></script>
-<script src="engine.js?v=4.122"></script>
-<script src="timemodel.js?v=4.122"></script>
-<script src="curriculum.js?v=4.122"></script>
-<script src="audio/bix-lines.js?v=4.122"></script>
-<script src="abacus-input.js?v=4.122"></script>
-<script src="parent-brain.js?v=4.122"></script>
-<script src="fun.js?v=4.122"></script>
-<script src="audio/lines-manifest.js?v=4.122"></script>
-<script src="audio/lessons.js?v=4.122"></script>
+<script src="store.js?v=4.123"></script>
+<script src="toykit.js?v=4.123"></script>
+<script src="toystickers.js?v=4.123"></script>
+<script src="engine.js?v=4.123"></script>
+<script src="timemodel.js?v=4.123"></script>
+<script src="curriculum.js?v=4.123"></script>
+<script src="audio/bix-lines.js?v=4.123"></script>
+<script src="abacus-input.js?v=4.123"></script>
+<script src="parent-brain.js?v=4.123"></script>
+<script src="fun.js?v=4.123"></script>
+<script src="audio/lines-manifest.js?v=4.123"></script>
+<script src="audio/lessons.js?v=4.123"></script>
 <script>window.LINE_PACKS=["juni","bixi","juni-lesson","juni-intro","juni-anat","juni-praise","juni-practice","juni-hardfix","bixi-hardfix"];</script>
-<script src="classroom.js?v=4.122"></script>
-<script src="games.js?v=4.122"></script>
-<script src="treats.js?v=4.122"></script>
-<script src="onboarding.js?v=4.122"></script>
-<script src="look/characters.js?v=4.122"></script>
-<script src="look/abacus.js?v=4.122"></script>
-<script src="look/ui.js?v=4.122"></script>
-<script src="look/screens.js?v=4.122"></script>
-<script src="app.js?v=4.122"></script>
+<script src="classroom.js?v=4.123"></script>
+<script src="games.js?v=4.123"></script>
+<script src="treats.js?v=4.123"></script>
+<script src="onboarding.js?v=4.123"></script>
+<script src="look/characters.js?v=4.123"></script>
+<script src="look/abacus.js?v=4.123"></script>
+<script src="look/ui.js?v=4.123"></script>
+<script src="look/screens.js?v=4.123"></script>
+<script src="app.js?v=4.123"></script>
 </body>
 </html>
