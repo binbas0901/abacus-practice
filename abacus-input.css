@@ -1,43 +1,48 @@
-/* AbacusInput: the on-screen soroban in the Toy Table look (walnut frame, lacquered beads). Everything is scoped under .abx.
-   Gradients come from one hidden <svg id="abx-defs"> that abacus-input.js adds; the flat fills below are the fallback. No filters. */
+/* AbacusInput: the on-screen soroban, reskinned to the new kit look (clean wood frame, cream tray, always-coloured
+   red heaven / yellow earth beads — matching ab-abacus and the real-soroban look). Scoped under .abx. Gradients come
+   from the hidden <svg id="abx-defs"> in abacus-input.js; the flat fills below are the source of truth for the reskin. */
 .abx { display: inline-flex; flex-direction: column; align-items: center; gap: 8px; position: relative;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .abx-svg { display: block; max-width: 100%; height: auto; touch-action: none; -webkit-tap-highlight-color: transparent; overflow: visible; }
-.abx-cast { fill: #3A1E06; opacity: .2; }
-.abx-cast2 { opacity: .12; }
-.abx-frame { fill: #7A4A24; }
-.abx-frame-shadow { fill: #4A2A10; }
-.abx-grain { pointer-events: none; opacity: .9; }
-.abx-bevel { fill: none; stroke: #D9A66A; stroke-width: 2; opacity: .55; }
-.abx-inner { fill: #DDBB86; }
-.abx-innershade { fill: #3A1E06; opacity: .16; pointer-events: none; }
-.abx-rodline { fill: #DDB678; }
-.abx-beam { fill: #6A3F1E; }
-.abx-beamlight { fill: #E9BE86; opacity: .5; pointer-events: none; }
-.abx-dot { fill: #FFF6DF; }
+/* frame + tray: calm, soft — no heavy walnut casts or grain */
+.abx-cast { fill: #5B3596; opacity: .10; }      /* soft purple ground shadow, matches the kit */
+.abx-cast2 { opacity: .05; }
+.abx-frame { fill: #8A4F26; }
+.abx-frame-shadow { fill: #6B3A1C; }
+.abx-grain { opacity: 0; pointer-events: none; }   /* drop the wood-grain tile for the clean look */
+.abx-bevel { fill: none; stroke: #A9683A; stroke-width: 3; opacity: .7; }
+.abx-inner { fill: #FBF1E2; }                   /* cream tray (ab-abacus abacus-back) */
+.abx-innershade { fill: #6B3A1C; opacity: .08; pointer-events: none; }
+.abx-rodline { fill: #6B3A1C; }                 /* dark-wood rods, like ab-abacus */
+.abx-beam { fill: #6B3A1C; }
+.abx-beamlight { fill: #A9683A; opacity: .4; pointer-events: none; }
+.abx-dot { fill: #fff; }
 
 .abx-bead { cursor: pointer; transition: transform 120ms cubic-bezier(.2, .8, .3, 1); }
 .abx-hit { fill: transparent; }
-.abx-beadcast { fill: #3A1E06; opacity: .2; pointer-events: none; }
-.abx-lens { fill: #E3BE8A; }   /* resting: warm unpainted wood under clear lacquer */
-.abx-lac { fill: #E5402F; opacity: 0; pointer-events: none; transition: opacity 120ms ease-out; }
-.abx-bead[data-kind="h"] .abx-lac { fill: #F2B632; }
-.abx-bead.on .abx-lac { opacity: 1; }
-/* answer feedback: the beads the child placed (the ones that count) turn a true red when wrong, green when right */
-.abx.abx-fb-wrong .abx-bead.on .abx-lac { fill: url(#abx-lac-fbred) #E82A2C !important; }
-.abx.abx-fb-right .abx-bead.on .abx-lac { fill: url(#abx-lac-fbgreen) #1FAE60 !important; }
-.abx-shade { fill: #2A1204; opacity: .24; pointer-events: none; }
-.abx-bead.on .abx-shade { opacity: .28; }
-.abx-shine { fill: none; stroke: #fff; stroke-width: 1.1; stroke-linecap: round; opacity: .55; pointer-events: none; }
+.abx-beadcast { fill: #5B3596; opacity: .14; pointer-events: none; }
+/* beads carry their colour at all times (value is read from position): earth = yellow, heaven = red */
+.abx-lens { fill: #FFD84D; }
+.abx-bead[data-kind="h"] .abx-lens { fill: #E0584A; }
+/* the lacquer overlay is now only used for right/wrong answer feedback (kept transparent otherwise) */
+.abx-lac { fill: transparent; opacity: 0; pointer-events: none; transition: opacity 120ms ease-out; }
+.abx-bead[data-kind="h"] .abx-lac { fill: transparent; }
+.abx-bead.on .abx-lac { opacity: 0; }
+/* answer feedback: the beads the child placed turn a true red when wrong, green when right */
+.abx.abx-fb-wrong .abx-bead.on .abx-lac { fill: url(#abx-lac-fbred) #E82A2C !important; opacity: 1 !important; }
+.abx.abx-fb-right .abx-bead.on .abx-lac { fill: url(#abx-lac-fbgreen) #1FAE60 !important; opacity: 1 !important; }
+.abx-shade { fill: #7A2E10; opacity: .14; pointer-events: none; }
+.abx-bead.on .abx-shade { opacity: .16; }
+.abx-shine { fill: none; stroke: #fff; stroke-width: 1.1; stroke-linecap: round; opacity: .6; pointer-events: none; }
 .abx-bloom { fill: none; pointer-events: none; }
 .abx-spec { fill: #fff; opacity: .85; pointer-events: none; }
-.abx-hole { fill: #2A0D08; opacity: .32; pointer-events: none; }
+.abx-hole { fill: #7A2E10; opacity: .18; pointer-events: none; }
 
 .abx-rod:focus { outline: none; }
-.abx-rod:focus-visible .abx-rodline { fill: #2B3674; }
+.abx-rod:focus-visible .abx-rodline { fill: #5B3596; }
 
-.abx-readout { font: 600 18px/1.2 system-ui, -apple-system, sans-serif; color: #6E4126; letter-spacing: .02em; }
-.abx-readout b { font-size: 24px; color: #5E3519; }
+.abx-readout { font: 600 18px/1.2 system-ui, -apple-system, sans-serif; color: #5B3596; letter-spacing: .02em; }
+.abx-readout b { font-size: 24px; color: #2E2348; }
 .abx-readout[hidden] { display: none; }
 .abx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
