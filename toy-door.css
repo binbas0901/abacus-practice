@@ -156,13 +156,13 @@
   background:radial-gradient(closest-side,rgba(255,246,190,.95) 0,rgba(255,228,140,.5) 50%,rgba(255,226,138,0) 100%)}
 
 #lesson .lesson-body{position:relative;z-index:2;flex:1;min-height:0;box-sizing:border-box;display:flex;flex-direction:row;align-items:center;justify-content:center;
-  gap:clamp(24px,3.4vw,52px);padding:calc(var(--toy-wall-h) + 22px) var(--pad) clamp(16px,2.6vh,30px)}
+  gap:clamp(24px,3.4vw,52px);padding:clamp(6px,1.2vh,14px) var(--pad) clamp(10px,1.8vh,20px)}   /* kit frame supplies the top header + padding; don't reserve the old toy-wall height again */
 
 /* the soroban: walnut frame, lacquer beads (scoped here; abacus-input.css is not touched) */
 #lesson .lesson-left{position:relative;flex:0 1 auto;min-width:0;display:flex;flex-direction:column;align-self:center}
 #lesson .lesson-ab{flex:none;min-width:0;max-width:none;line-height:0}
 #lesson .lesson-ab .abx{display:flex;gap:14px}
-#lesson .lesson-ab .abx-svg{width:auto;height:auto;max-width:100%;max-height:calc(100vh - var(--toy-wall-h) - 150px);border-radius:16px;
+#lesson .lesson-ab .abx-svg{width:auto;height:auto;max-width:100%;max-height:calc(100dvh - var(--toy-wall-h) - 150px);border-radius:16px;
   box-shadow:10px 20px 22px rgba(var(--toy-shade),.4)}
 #lesson .lesson-hand{position:absolute;left:0;top:0;width:120px;pointer-events:none;opacity:0;z-index:7;
   transition:transform .5s cubic-bezier(.34,.05,.3,1),opacity .28s ease;will-change:transform,opacity}
@@ -212,7 +212,7 @@
 #lesson .lesson-pair{position:absolute;right:0;bottom:0;width:calc(100% - 176px);display:flex;align-items:flex-end;justify-content:flex-end;line-height:0}
 #lesson .lesson-pair .toy-pair{display:block;flex:none;width:min(100%,calc(var(--pair-h)*1.88))}
 #lesson .lesson-pair .toy-pair svg{display:block;width:100%;height:auto}
-#lesson.may-pair .lesson-ab .abx-svg{max-height:calc(100vh - var(--toy-wall-h) - 270px)}
+#lesson.may-pair .lesson-ab .abx-svg{max-height:calc(100dvh - var(--toy-wall-h) - 270px)}
 #lesson.may-pair .abx-readout{align-self:flex-start;margin:calc(var(--pair-h)*.5 - 8px) 0 calc(var(--pair-h)*.5 - 26px) 8px}
 #lesson.may-pair:not(.with-pair) .abx-readout{align-self:center;margin-left:0}
 #lesson .lesson-pair.has-pair .toy-pair{animation:td-pop .34s ease-out both}
@@ -228,7 +228,7 @@
 #lesson{--abr:.791} #lesson[data-rods="1"]{--abr:.387} #lesson[data-rods="2"]{--abr:.589} #lesson[data-rods="4"]{--abr:.994} #lesson[data-rods="5"]{--abr:1.196} #lesson[data-rods="6"]{--abr:1.399} #lesson[data-rods="7"]{--abr:1.601}
 #lesson{--ab-room:150px} #lesson.may-pair{--ab-room:226px}
 #lesson .lesson-left{flex:1 1 0;align-items:center}
-#lesson .lesson-ab{width:min(100%,calc((100vh - var(--toy-wall-h) - var(--ab-room))*var(--abr)))}
+#lesson .lesson-ab{width:min(100%,calc((100dvh - var(--toy-wall-h) - var(--ab-room))*var(--abr)))}
 #lesson .lesson-ab .abx{width:100%}
 #lesson .lesson-ab .abx-svg,#lesson.may-pair .lesson-ab .abx-svg{width:100%;height:auto;max-width:none;max-height:none}
 #lesson .lesson-side{flex:0 1 clamp(430px,36.5vw,620px)}
@@ -290,11 +290,11 @@
      below it the soroban stands on the left at a bead pitch of 56-68px, and Bix, the two friends and the next step stand in one column to its right.
      --side = that column's width; the soroban takes the rest of the width, limited by the height left under the paper. */
   #lesson:is([data-rods="3"],[data-rods="4"]){--side:236px;--cap-h:clamp(214px,20vh,250px);--col-gap:20px;
-    --ab-w:min(100vw - var(--pad)*2 - var(--col-gap) - var(--side),(min(100vh - var(--toy-wall-h) - var(--cap-h) - 140px,700px))*var(--abr))}
+    --ab-w:min(100vw - var(--pad)*2 - var(--col-gap) - var(--side),(min(100dvh - var(--toy-wall-h) - var(--cap-h) - 140px,700px))*var(--abr))}
   #lesson[data-rods="4"]{--side:204px}
   #lesson:is([data-rods="3"],[data-rods="4"]) .lesson-body{display:grid;grid-template-columns:var(--ab-w) var(--side);grid-template-rows:auto auto minmax(0,1fr) auto;
     grid-template-areas:"cap cap" "ab bix" "ab pair" "ab nav";column-gap:var(--col-gap);row-gap:0;justify-content:center;align-content:center;align-items:center;
-    padding-top:calc(var(--toy-wall-h) + 18px);padding-bottom:16px}
+    padding-top:clamp(6px,1.2vh,14px);padding-bottom:16px}   /* kit header supplies the top space; don't reserve the old toy-wall height again */
   #lesson:is([data-rods="3"],[data-rods="4"]) :is(.lesson-left,.lesson-side,.lesson-floor){display:contents}
   #lesson:is([data-rods="3"],[data-rods="4"]) .caption{grid-area:cap;min-height:var(--cap-h);margin-bottom:34px}
   #lesson:is([data-rods="3"],[data-rods="4"]) .caption.toy-bubble--left::after{left:auto;right:calc(var(--side)*.5 - 6px);clip-path:polygon(0 0,74% 0,100% 100%)}

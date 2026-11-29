@@ -23,7 +23,7 @@
    keypad with the Check dome needs up to 510px, so Bix's column is what gives way on a narrower iPad: 320px at 1180 and
    wider, down to 196px at 1024 (the smallest supported landscape width). The old fixed 320px left the keypad only 362px
    at 1024 and it slid under the clipboard. Below 1024 (Safari text zoom) the keys and the dome shrink too, never under 64px. */
-#drill.tp{--vh:100vh;--pad:24px;--gap:16px;--bixcol:clamp(196px,calc(100vw - 860px),320px);--board:262px;--bix:184px;--foot:clamp(112px,11.7vw,138px);--th-max:112px;--tf-max:98px;--ans-h:92px;
+#drill.tp{--vh:100dvh;--pad:24px;--gap:16px;--bixcol:clamp(196px,calc(100vw - 860px),320px);--board:262px;--bix:184px;--foot:clamp(112px,11.7vw,138px);--th-max:112px;--tf-max:98px;--ans-h:92px;
   --toy-window-x:clamp(96px,11vw,170px);
   --toy-key-w:clamp(84px,7.8vw,108px);
   --toy-key-h:clamp(68px,calc((var(--vh) - var(--toy-wall-h) - 172px)/4),126px);
@@ -440,7 +440,7 @@ body:has(#certificate.active) .beadfloat{left:auto;right:36px;top:22px;transform
   #showme .tp-showcard{flex-direction:column;gap:18px;padding:24px}
   #showme .tp-showleft{width:min(560px,84vw)}
   #showme .tp-showtext{min-height:60px}
-  #showme .abx-svg{max-height:min(520px,calc(100vh - 560px));max-width:86vw}
+  #showme .abx-svg{max-height:min(520px,calc(100dvh - 560px));max-width:86vw}
   #summary.tp-sum{--bw:clamp(360px,56vw,520px);--sbix:clamp(210px,30vw,280px);--toy-window-x:40px}
   #summary .tp-headslot{left:0;right:0;bottom:auto;top:calc(100% + 34px)}
   #summary .tp-sumstage{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-rows:auto auto;gap:34px 16px;padding-top:120px}
@@ -701,7 +701,7 @@ body.ws-calm #drill .tp-readout.is-right,body.ws-calm #drill .tp-readout.is-wron
 #readTeach .rt-ab .abx{ display:flex; }
 /* Big board: height drives the scale (the SVG renders at its small intrinsic size unless height is set). The
    board is on the right, clear of the centre window/bubble, so it can be tall and vertically centred safely. */
-#readTeach .rt-ab .abx-svg{ width:auto; height:calc(100vh - var(--toy-wall-h) - 120px); max-height:none; max-width:36vw; }
+#readTeach .rt-ab .abx-svg{ width:auto; height:calc(100dvh - var(--toy-wall-h) - 120px); max-height:none; max-width:36vw; }
 /* The count readout lives in the left panel now, as a big number card (like the "Make N" card on the sibling
    screen) — it shows the live count while the child pushes beads, so the left side is never empty. Hidden when blank. */
 #readTeach .rt-count{ font:800 clamp(76px,10vw,120px)/1 var(--toy-display); color:#2c3f86; display:flex; align-items:center; justify-content:center; }
@@ -742,6 +742,6 @@ body.ws-calm #drill .tp-readout.is-right,body.ws-calm #drill .tp-readout.is-wron
   #readTeach .rt-abwrap{ align-self:center; }
   #readTeach .rt-side{ gap:clamp(14px,2vh,22px); min-width:0; }
   #readTeach .rt-pad{ max-width:none; flex-wrap:nowrap; }   /* keep the three choices on one row in portrait */
-  #readTeach .rt-ab .abx-svg{ height:calc(100vh - var(--toy-wall-h) - 470px); max-width:68vw; }   /* smaller in portrait so the top (heaven) bead clears the centred bubble */
+  #readTeach .rt-ab .abx-svg{ height:calc(100dvh - var(--toy-wall-h) - 470px); max-width:68vw; }   /* smaller in portrait so the top (heaven) bead clears the centred bubble */
   #readTeach .rt-next{ margin-bottom:6px; }
 }
