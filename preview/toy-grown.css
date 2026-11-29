@@ -226,6 +226,7 @@
 /* advanced disclosure (record family voices) */
 #parent.gu .gu-adv{margin:10px 0 2px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg)}
 #parent.gu .gu-adv[open]{background:var(--card)}
+#parent.gu .gu-adv:not([open]) > .recpanel{display:none}   /* guarantee collapse cross-engine; native details hiding is inconsistent */
 #parent.gu .gu-adv > summary{list-style:none;display:flex;flex-direction:column;gap:2px;min-height:56px;justify-content:center;padding:12px 44px 12px 16px;cursor:pointer;position:relative;border-radius:var(--r-sm)}
 #parent.gu .gu-adv > summary::-webkit-details-marker{display:none}
 #parent.gu .gu-adv > summary::after{content:"";position:absolute;right:18px;top:50%;width:11px;height:11px;margin-top:-7px;border-right:2.4px solid var(--p);border-bottom:2.4px solid var(--p);transform:rotate(45deg);transition:transform .18s ease}
