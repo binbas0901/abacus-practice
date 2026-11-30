@@ -12,6 +12,8 @@
   const App = () => root.App;
   const CL = () => root.Classroom;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  // Cut any voice still playing (both systems) so one screen's line never bleeds onto the next (or back onto a previous one).
+  const stopV = () => { try { CL() && CL().Voice.stop(); } catch (e) {} try { root.Fun && root.Fun.BixVoice && root.Fun.BixVoice.stop(); } catch (e) {} };
   // Skills the level check walks through, in teaching order (beads and mental abacus are not checked).
   const CHECK = ['add_direct', 'sub_direct', 'sf_add', 'sf_sub', 'bf_add_a', 'bf_add_b', 'bf_sub_a', 'bf_sub_b', 'combined', 'two_digit'];
   const PER = 3;
@@ -56,7 +58,7 @@
 
   /* ---------------- staging ---------------- */
   const setup = () => $('#setup');
-  function step(id) { $$('#setup .su-step').forEach(s => s.classList.toggle('on', s.id === id)); setup().dataset.step = id; setup().classList.toggle('toy-scene--calm', id === 'suCheck' || id === 'suPick'); }
+  function step(id) { stopV(); $$('#setup .su-step').forEach(s => s.classList.toggle('on', s.id === id)); setup().dataset.step = id; setup().classList.toggle('toy-scene--calm', id === 'suCheck' || id === 'suPick'); }
   function juniFig() { return $('#juniSetup'); }
   function bixiFig() { return $('#bixSetup'); }
   function juniBub() { return $('#juniBubble'); }
@@ -115,28 +117,34 @@
     return beat(p, { cap: capFor('juni', key) });
   }
   async function welcomeIntro(my) {
-    await welcomeBeat('j_intro_hello'); if (my !== token || !welcomeShown()) return;
-    await welcomeBeat('j_intro_welcome'); if (my !== token || !welcomeShown()) return;
-    await sleep(150);
+    // If the greeting screen already said hello + welcome, don't repeat them here — just ask the name.
+    if (!state.greetSpoke) {
+      await welcomeBeat('j_intro_hello'); if (my !== token || !welcomeShown()) return;
+      await welcomeBeat('j_intro_welcome'); if (my !== token || !welcomeShown()) return;
+      await sleep(150);
+    }
     await welcomeBeat('j_intro_name'); if (my !== token || !welcomeShown()) return;
     welcomeEl().focusInput();
   }
   function showWelcome(my) {
     const w = welcomeEl(); if (!w) return false;
+    stopV();
     w.hidden = false; w.value = '';
     if (!w._wired) { w._wired = true; w.addEventListener('ab-action', e => { if (e.detail && e.detail.action === 'submit') welcomeGo(); }); }
-    const begin = () => { if (my !== token || state.introDone) return; state.introDone = true; welcomeIntro(my); };
-    setTimeout(begin, 80);
-    // iOS blocks audio until the first user gesture, so the welcome greeting is silent on load (the text still shows,
-    // and every later screen speaks because a tap has unlocked audio by then). Unlock on the first finger-lift/click
-    // and (re)play the greeting so Juni's voice comes up on this first screen too. Fires once.
+    // Run the spoken intro EXACTLY ONCE (two runs race on the voice sequencer and cancel each other → silence).
+    const runIntro = () => { if (my !== token || state.introDone || !welcomeShown()) return; state.introDone = true; welcomeIntro(my); };
     const a0 = App();
-    if (!(a0 && a0.Speaker && a0.Speaker.gestured)) {
+    if (a0 && a0.Speaker && a0.Speaker.gestured) {
+      setTimeout(runIntro, 80);   // audio already unlocked (returning child): speak the intro now
+    } else {
+      // iOS blocks audio before the first tap. Show the first line's text right away so the screen isn't empty,
+      // then speak the whole intro once on the first finger-lift/click (which also unlocks audio).
+      setTimeout(() => { if (my === token && welcomeShown()) { const t = lineText('j_intro_hello'); if (t) w.say(t); } }, 80);
       const onFirst = () => {
         document.removeEventListener('pointerup', onFirst, true);
         document.removeEventListener('click', onFirst, true);
         try { App().unlock(); } catch (e) {}
-        setTimeout(() => { if (my === token && welcomeShown()) { state.introDone = true; welcomeIntro(my); } }, 40);
+        setTimeout(runIntro, 50);
       };
       document.addEventListener('pointerup', onFirst, true);
       document.addEventListener('click', onFirst, true);
@@ -147,6 +155,7 @@
     const w = welcomeEl(); if (!w) return;
     const n = w.value;
     if (!n) { w.say('Type your name first!'); w.shake(); w.focusInput(); return; }
+    stopV();   // cut the welcome greeting before the meet screen starts talking
     state.name = n; App().Sfx.ok();
     w.hidden = true;
     startMeet(token, n);
@@ -193,6 +202,7 @@
   function greetingEl() { return document.getElementById('suGreeting'); }
   function showGreeting(my) {
     const g = greetingEl(); if (!g) return false;
+    stopV();
     g.hidden = false;
     g.say("Hi! I'm Juni. Welcome to abacus class!");
     if (!g._wired) {
@@ -200,9 +210,27 @@
       g.addEventListener('ab-action', e => {
         const a = e.detail && e.detail.action;
         App().unlock();
-        if (a === 'start') { g.hidden = true; toGate(token); }
-        else if (a === 'hear' && CL()) CL().say('j_intro_hello', { who: 'juni', bubble: null });
+        if (a === 'start') { stopV(); g.hidden = true; toGate(token); }
+        else if (a === 'hear' && CL()) CL().say(['j_intro_hello', 'j_intro_welcome'], { who: 'juni', bubble: null });
       });
+    }
+    // Juni speaks her greeting here (the first screen). iOS blocks audio before the first tap, so if audio isn't
+    // unlocked yet, speak on the first finger-lift/click (which unlocks it). Fires once per greeting view.
+    state.greetSpoke = false;
+    const speak = () => { if (my !== token || state.greetSpoke || !greetingEl() || greetingEl().hidden) return; state.greetSpoke = true;
+      if (CL()) Promise.resolve(CL().say(['j_intro_hello', 'j_intro_welcome'], { who: 'juni', bubble: null })).catch(() => {}); };
+    const a0 = App();
+    if (a0 && a0.Speaker && a0.Speaker.gestured) {
+      setTimeout(speak, 80);
+    } else {
+      const onFirst = () => {
+        document.removeEventListener('pointerup', onFirst, true);
+        document.removeEventListener('click', onFirst, true);
+        try { App().unlock(); } catch (e) {}
+        setTimeout(speak, 50);
+      };
+      document.addEventListener('pointerup', onFirst, true);
+      document.addEventListener('click', onFirst, true);
     }
     return true;
   }
@@ -450,7 +478,7 @@
     App().applySetup({ name: state.name, current, how, mastered: masteredIds });
     if (chooseEl()) chooseEl().hidden = true;
     d.configure({ headline, subtitle: `${state.name}, your first stop is ${App().nodeTitle(current)}. Tap Start each day for a short practice.`, showInstall: inBrowserTab() });
-    if (!d._wired) { d._wired = true; d.addEventListener('ab-action', e => { if (e.detail.action === 'start') App().goHome(); }); }
+    if (!d._wired) { d._wired = true; d.addEventListener('ab-action', e => { if (e.detail.action === 'start') { stopV(); App().goHome(); } }); }
     d.hidden = false;
     root.Fun.confetti(70); App().Sfx.star();
     if (CL()) Promise.resolve(CL().say('j_intro_begin', { who: 'juni', bubble: null }))
@@ -648,7 +676,7 @@
     $('#suPickBack').innerHTML = T.icon('back', 30, 'currentColor');
     $('#suShareIc').innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2B3674" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3.5M7.5 7.5 12 3l4.5 4.5M6 11v8.5h12V11"/></svg>`;
     $('#suGoIc').innerHTML = T.icon('check', 64, '#fff', { stroke: 3.4 });
-    $('#suStart').onclick = () => App().goHome();
+    $('#suStart').onclick = () => { stopV(); App().goHome(); };
   }
   root.Setup = { open, bind, inBrowserTab };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
