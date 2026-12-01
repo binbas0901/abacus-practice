@@ -2,3 +2,10 @@ tools/__pycache__/
 tests/__pycache__/
 lessonvoice/clips_anat/
 lessonvoice/clips_praise/
+
+# Capacitor (native iOS wrap) — generated on the Mac, not committed
+node_modules/
+cap-www/
+ios/
+android/
+package-lock.json

@@ -1,0 +1,11 @@
+{
+  "name": "bix-abacus",
+  "version": "2.0.4",
+  "private": true,
+  "description": "Bix Abacus — soroban learning app. Static web app; this package.json exists only to wrap it as a native iOS app with Capacitor.",
+  "scripts": {
+    "cap:prep": "bash scripts/cap-prep.sh",
+    "cap:ios": "npm run cap:prep && npx cap sync ios && npx cap open ios",
+    "cap:copy": "npm run cap:prep && npx cap copy ios"
+  }
+}
