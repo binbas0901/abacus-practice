@@ -2333,8 +2333,8 @@ async function dictate(p){
   $('#listenMsg').textContent = p._reader ? `${profileName(p._reader)} is reading…` : 'Listen…';
   $('#listenStage').classList.add('reading'); $('#listenStage').dataset.lstate='reading';   // v4.47: hero = the big number; the ear pulses
   const bigNum=$('#listenNum');
-  const showBig=(term, i)=>{ if (!bigNum) return; if (term==null){ bigNum.className='flash-num eq'; bigNum.textContent='='; } else { bigNum.className='flash-num pop'+(term<0?' neg':''); flashLen(bigNum, term); bigNum.innerHTML=flashSign(term, i, p); } };
-  const pulse=(ms, term, i)=>{ $('#ear').classList.add('pulse'); setTimeout(()=>$('#ear').classList.remove('pulse'),ms); showBig(term, i); };
+  if (bigNum){ bigNum.textContent=''; bigNum.className='flash-num'; }   // Listen mode is audio-only — the ear pulses, but NO digits ever show on screen (v2.0.5)
+  const pulse=(ms)=>{ $('#ear').classList.add('pulse'); setTimeout(()=>$('#ear').classList.remove('pulse'),ms); };
   const finishUI=()=>{ if (my!==dictateToken) return; $('#listenMsg').textContent='Your answer?'; $('#listenStage').classList.remove('reading'); $('#listenStage').dataset.lstate='answer'; if (bigNum){ bigNum.textContent=''; bigNum.className='flash-num'; } locked=false; Tool.setReady(true); $('#replayBtn').disabled=p._replayed===true; };
   const watchdog=setTimeout(()=>{ if (my===dictateToken && locked){ Diag.add('watchdog: dictation did not finish; unlocking'); $('#listenMsg').textContent='Sound problem — tap "say it again"'; $('#listenStage').classList.remove('reading'); $('#listenStage').dataset.lstate='answer'; locked=false; Tool.setReady(true); $('#replayBtn').disabled=false; } }, ((p.terms.length+1)*(settings.termGap+4)+12)*1000);
   try{
@@ -2554,29 +2554,23 @@ async function submit(){
     await juniVerdict('notyet');   // Juni (teacher) delivers the spoken verdict — same in Reading and Listening
     // Bixi commiserates WITH her (his own reaction, never the verdict word): a warm, specific "shake it off" line on the
     // first miss of a problem, the pooled reaction otherwise.
-    if (settings.speakFeedback && p._tries===1 && Fun.BixVoice && Fun.BixVoice.play){ try{ Fun.BixVoice.play((idx%2)?'bx_drill_miss_b':'bx_drill_miss_a', $('#bixDrill')); }catch(e){ reactVoice('notyet'); } }
+    if (settings.speakFeedback && Fun.BixVoice && Fun.BixVoice.play){ try{ Fun.BixVoice.play((idx%2)?'bx_drill_miss_b':'bx_drill_miss_a', $('#bixDrill')); }catch(e){ reactVoice('notyet'); } }
     else reactVoice('notyet');
-    // NO-FAIL (matches Level 1): never skip a missed problem. Fix pass always teaches; first pass gives a
-    // second try, then shows the beads. The miss is recorded once (first attempt) so mastery still reflects
-    // first-try skill; the eventual correct answer records a success too (so a child who learns isn't stuck).
-    if (reviewing){ await teachAndRetry(p); return; }
-    if (p._tries===1){ results[idx]=false; p._given=String(val); record(p,false); renderStrip(idx); }
-    if (p._tries>=2){ await teachAndRetry(p); return; }   // second miss (or they didn't tap "Show me"): watch the beads
-    JB.say('Not quite — have another try.', 'j_try_again', 1700);   // first miss: stay on the problem, try again
-    await sleep(800);
+    // TEACH ONCE, THEN MOVE ON (v2.0.5): on a miss, record it, show the bead-by-bead solution once so she sees how,
+    // then advance to the NEXT problem. The same problem is never asked again (no inline retry, no end-of-set polish).
+    results[idx]=false; p._given=String(val); record(p,false); renderStrip(idx);
+    await teachShow(p);
     if (!$('#drill').classList.contains('active')) return;
-    presentProblem(); return;   // re-arm the SAME problem; "Show me" is now visible
+    next(); return;
   }
   next();
 }
-// A missed problem's teaching beat, shared by the fix pass and a repeated first-pass miss: red bead, watch the
-// bead-by-bead solution, then retry the same problem (no-fail).
-async function teachAndRetry(p){
+// A missed problem's teaching beat (v2.0.5): red bead, then watch the bead-by-bead solution ONCE. The caller
+// advances to the next problem afterwards (teach once, move on) — the same problem is never re-asked.
+async function teachShow(p){
   const cb=$('#strip .tp-b.cur'); if (cb){ const sv=cb.querySelector('svg'); cb.innerHTML=rodBead('red', sv?sv.getAttribute('height')|0:0); cb.classList.add('bad'); cb.classList.remove('tp-wob'); void cb.offsetWidth; cb.classList.add('tp-wob'); }
   JB.say('Let\'s watch the beads together.', 'j_showme', 0);
   await sleep(900); await showMe(p);
-  if (!$('#drill').classList.contains('active')) return;
-  presentProblem();
 }
 function record(p, ok){ const st=node(drillNode.id); st.hist.push({ok, day:todayKey()}); st.hist=st.hist.slice(-40); }
 function next(){
@@ -2643,16 +2637,7 @@ $('#sumSay').addEventListener('click', saySummary);
 $('#bixSum').addEventListener('click', saySummary);
 function finish(){
   if (LT) return finishLevelTest();
-  if (Practice.on){   // practice set: no standard summary — polish any misses to all-correct, then hand back to the level flow
-    const toFix = problems.map((p,i)=>results[i]===false && !p._fixed ? i : -1).filter(i=>i>=0);
-    if (!reviewing && toFix.length){
-      reviewQueue = toFix; reviewing = true; idx = reviewQueue[0]; t0 = Date.now();
-      setStages(); toySky('#drillSky'); show('drill'); presentProblem();
-      const one = reviewQueue.length===1; JB.say(POLISH_LINE[one?'fix_one':'fix_start'], one?'j_fix_one':'j_fix_start', 2200);
-      return;
-    }
-    endDrill(); Practice.setDone(); return;
-  }
+  if (Practice.on){ endDrill(); Practice.setDone(); return; }   // practice set: no polish round (v2.0.5) — each problem is shown once, misses are taught in the moment
   endDrill(); const correct=results.filter(r=>r===true).length; const secs=Math.round((Date.now()-t0)/1000); let leveled=false;
   if (!reviewing){
     const checked=problems.filter(p=>p._method!==undefined);
@@ -2670,9 +2655,9 @@ function finish(){
   $('#sumScore').textContent = green ? `${green} shiny bead${green===1?'':'s'}!` : 'Good practice!';
   const vid = allFixed ? 'sum_fixed' : leveled ? 'sum_unlock' : n===3 ? 'sum_amazing' : n===2 ? 'sum_great' : 'sum_good';
   const say = { sum_fixed:'All polished! So shiny!', sum_unlock:`Hooray! You unlocked a new skill: ${NODES[curIdx()].title}!`, sum_amazing:'Amazing work!',
-    sum_great:'Great job! Want to polish these with me?', sum_good:'Good practice! Every try makes you stronger.' }[vid];
+    sum_great:'Great job!', sum_good:'Good practice! Every try makes you stronger.' }[vid];
   // ...and, when some are left to polish, the same sentence Bix says next (and again when the polish pass starts)
-  const fixVid = toFix.length && vid!=='sum_great' ? (toFix.length===1 ? 'fix_one' : 'fix_start') : null;
+  const fixVid = null;   // no polish round (v2.0.5): misses are taught in the moment, never redone at the end
   const fixLine = fixVid ? ' ' + POLISH_LINE[fixVid] : '';
   $('#sumNote').textContent = say + fixLine;
   // Golden beads earned here (handed out by activityDone below) all land in ONE place: the chip at the top right,
@@ -2683,12 +2668,12 @@ function finish(){
   $('#sumGold').hidden = !gold; $('#sumGold').innerHTML = gold ? TOY.bead('mustard', 44, {shadow:false})+`<span>+${gold} golden bead${gold===1?'':'s'}</span>` : '';
   $('#sumNew').hidden = !leveled; $('#sumNew').innerHTML = leveled ? TOY.icon('star', 30, '#C98A16')+'<span>New skill!</span>' : '';
   // one obvious next step: fix the ones to polish; then the level test; else play again — always beside "I'm done"
-  $('#fixBtn').style.display = toFix.length ? '' : 'none';
+  $('#fixBtn').style.display = 'none';   // no polish round (v2.0.5)
   // one phrase family for the ones not right yet: "to polish" on the mat, "Polish this / these with Bix" on the button
   { const fl=$('#fixBtn .toy-block-label'); if (fl) fl.textContent = toFix.length===1 ? 'Polish this with Bix' : 'Polish these with Bix';
     const cap=toFix.length===1 ? 'Bead to polish' : 'Beads to polish', fc=$('#summary .tp-fixcap'); if (fc) fc.textContent=cap; $('#sumFix').setAttribute('aria-label', cap); }
-  $('#testBtn').style.display = pendingTest && !toFix.length ? '' : 'none';
-  $('#againBtn').style.display = toFix.length || pendingTest ? 'none' : '';
+  $('#testBtn').style.display = pendingTest ? '' : 'none';
+  $('#againBtn').style.display = pendingTest ? 'none' : '';
   $('#againBtn').innerHTML=tpIcon('retry',40)+'<span class="toy-block-label">Play again</span>';
   const mood = (n===3||leveled||allFixed) ? 'proud' : n===2 ? 'cheer' : 'happy';
   // Juni is the lead voice at the summary: she speaks the praise (and the polish line) on her moon; Bixi stays as the sidekick.
@@ -2719,7 +2704,10 @@ $('#exitDrill').addEventListener('click', ()=>{ stopVoices(); endDrill(); LT=nul
 
 /* ---- show me: the bead moves for each number, on the Workshop soroban ---- */
 let showAb=null, showToken=0, demoToken=0, demoing=false;
-function stepHtml(s){ return esc(s.say).replace(/(\d+)/g,'<b>$1</b>'); }
+// Escape only &, <, > (apostrophes/quotes are safe inside element text), THEN bold digits.
+// NB: must not esc() apostrophes first — that makes &#39;, whose "39" the digit-bolder below would wrap in <b>,
+// shattering the entity so it shows as literal "&#39;" on screen (the "#39" bug). v2.0.5
+function stepHtml(s){ return String(s.say).replace(/[&<>]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])).replace(/(\d+)/g,'<b>$1</b>'); }
 // Animate a solution on an AbacusInput: set the first number, then each bead move from Curriculum.explain.
 async function playSolution(ab, p, isLive, onText, onTerm){
   ab.clear({animate:false}); let total=0; onText('Watch.'); await sleep(500);
@@ -3495,7 +3483,7 @@ window.__drillAnswer = async(v)=>{ setEntry(String(v)); await submit(); };   // 
 // Test hook: Bixi's snack bar — live state plus the goal and streak, for the energy-bar suite.
 window.__energy = ()=>{ const el=document.querySelector('#drillEnergy'), s=feedState(); return { n:s.n, full:!!s.full, goal:FEED_GOAL, streak:feedStreak, width: el?el.querySelector('.tp-en-fill').style.width:null, vis: el?getComputedStyle(el).visibility:null }; };
 window.__setFeedDay = d=>{ feedState(); Fun.data.feed.day=d; Fun.save(); };   // test hook: age the snack bar to another day
-const APP_VERSION='2.0.4';
+const APP_VERSION='2.0.5';
 { const _v=document.getElementById('ver'); if (_v) _v.textContent='v'+APP_VERSION; }   // show the real version on Home so updates are visible at a glance
 // Bixi's reserved speech card (home/play/room): give each his face once; his lines render here instead of a bubble that floats over Juni.
 ['bixHomeCard','bixPlayCard','bixRoomCard'].forEach(id=>{ const c=document.getElementById(id), f=c&&c.querySelector('.bix-card-face'); if (f && !f.firstChild){ try{ f.innerHTML=bixArt('happy',34); }catch(e){} } });

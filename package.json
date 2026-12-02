@@ -1,6 +1,6 @@
 {
   "name": "bix-abacus",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "private": true,
   "description": "Bix Abacus — soroban learning app. Static web app; this package.json exists only to wrap it as a native iOS app with Capacitor.",
   "scripts": {
