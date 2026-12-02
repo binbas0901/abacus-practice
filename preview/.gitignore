@@ -6,6 +6,6 @@ lessonvoice/clips_praise/
 # Capacitor (native iOS wrap) — generated on the Mac, not committed
 node_modules/
 cap-www/
-ios/
+/ios/
 android/
 package-lock.json

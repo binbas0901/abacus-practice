@@ -433,7 +433,7 @@ const ClipStore = {
 };
 
 const Speaker = {
-  ctx:null, sprite:{}, spriteMap:{}, recs:{}, recLoaded:{}, loading:{}, playing:[], ttsVoices:[], ttsReady:false, activePid:null, turn:0,
+  ctx:null, sprite:{}, spriteMap:{}, spriteB64:{}, extraB64:null, recs:{}, recLoaded:{}, loading:{}, playing:[], ttsVoices:[], ttsReady:false, activePid:null, turn:0,
   init(){
     if ('speechSynthesis' in window){
       const loadV = () => { this.ttsVoices = speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)); fillVoiceSelect(); };
@@ -457,16 +457,28 @@ const Speaker = {
   // is safe: the decoded clips replay on the new context, and the next play() call picks it up via ensureCtx().
   async revive(){
     if (!this.gestured) return;                       // nothing can play before the first tap anyway
-    const c = this.ensureCtx();
+    const old = this.ctx;
+    let c = this.ensureCtx();                          // if the context was closed/missing, this builds a fresh one
+    if (c !== old){ this.playing=[]; await this.redecode(); }   // context was rebuilt -> the voice must be re-decoded onto it
     if (c.state==='running') return;
     try{ await Promise.race([c.resume(), sleep(400)]); }catch(e){}
     if (c.state==='running') return;
+    // resume didn't take (iOS 'interrupted', after a call / app switch): force a rebuild and re-decode onto it
     try{ c.close(); }catch(e){}
-    this.playing=[]; this.fitted={};                  // old sources + speed-stretched buffers belonged to the dead context
+    this.playing=[]; this.fitted={};
     this.ctx = this.makeCtx();
     try{ await Promise.race([this.ctx.resume(), sleep(400)]); }catch(e){}
     try{ const b=this.ctx.createBuffer(1,1,22050), s=this.ctx.createBufferSource(); s.buffer=b; s.connect(this.ctx.destination); s.start(0); }catch(e){}
+    await this.redecode();   // the decoded voice belonged to the dead context — re-decode it (from cached bytes, no network) onto the new one
     try{ Diag.add('ctx rebuilt -> '+this.ctx.state); }catch(e){}
+  },
+  // Re-decode the number voice + "equals" pack onto the CURRENT context from cached bytes (no network). Cross-context
+  // buffer reuse works on modern browsers, but re-decoding removes any doubt on an iOS WebView after a rebuild. Best-effort.
+  async redecode(){
+    const c=this.ctx; if (!c) return;
+    for (const k in this.spriteB64){ try{ this.sprite[k]=await decode(c, unb64(this.spriteB64[k])); }catch(e){ try{ Diag.add('redecode '+k+' failed'); }catch(_){} } }
+    if (this.extraB64 && this.extra){ try{ this.extra={ buf:await decode(c, unb64(this.extraB64)), map:this.extra.map }; }catch(e){} }
+    this.fitted={};
   },
   // Self-heal after the app returns from the background. iOS frequently refuses to resume/rebuild audio OUTSIDE a real
   // finger gesture, so a revive() fired by visibilitychange/pageshow/focus can quietly fail and leave faces moving with
@@ -506,7 +518,7 @@ const Speaker = {
   // The small pack with the built-in "equals" (kept apart from the big number sprite, which is never rebuilt).
   async loadExtra(){
     if (this.extra) return; if (this.loading.extra) return this.loading.extra;
-    this.loading.extra=(async()=>{ try{ const c=this.ensureCtx(); const {map,b64}=await this.voiceFile('ljspeech-extra', 15000); this.extra={ buf:await decode(c, unb64(b64)), map:map.sprite }; }catch(e){ Diag.add('extra words not loaded: '+(e&&e.message||e)); } delete this.loading.extra; })();
+    this.loading.extra=(async()=>{ try{ const c=this.ensureCtx(); const {map,b64}=await this.voiceFile('ljspeech-extra', 15000); this.extraB64=b64; this.extra={ buf:await decode(c, unb64(b64)), map:map.sprite }; }catch(e){ Diag.add('extra words not loaded: '+(e&&e.message||e)); } delete this.loading.extra; })();
     return this.loading.extra;
   },
   async loadRec(pid, force){
@@ -535,7 +547,7 @@ const Speaker = {
     this.loading[key]=(async()=>{ try{
       const c=this.ensureCtx();
       const {map,b64}=await this.voiceFile(key, 60000);
-      this.sprite[key]=await decode(c, unb64(b64)); this.spriteMap[key]=map.sprite;
+      this.spriteB64[key]=b64; this.sprite[key]=await decode(c, unb64(b64)); this.spriteMap[key]=map.sprite;   // keep bytes so a context rebuild can re-decode without a network fetch
     }catch(e){ console.warn('sprite load failed', key, e); } delete this.loading[key]; })();
     return this.loading[key];
   },
@@ -2344,9 +2356,10 @@ async function dictate(p){
   // (interrupted), show "Ready — tap" again instead of reading into silence (the old path sat on a dead screen until a
   // ~26s watchdog, which felt like a crash). One tap then wakes the sound and reads the number. Device voice has its own path.
   if (Speaker.kind()==='sprite' && Speaker.ctx && Speaker.ctx.state!=='running'){
-    try{ await Promise.race([Speaker.ctx.resume(), sleep(450)]); }catch(e){}
+    try{ await Speaker.revive(); }catch(e){}   // resume if just suspended; rebuild + re-decode the voice if interrupted/dead
     if (my!==dictateToken) return;
-    if (!Speaker.ctx || Speaker.ctx.state!=='running'){ try{ Diag.add('dictate: audio clock asleep — re-arming for a tap'); }catch(e){} armListen(p); return; }
+    if (!Speaker.ctx || Speaker.ctx.state!=='running'){ try{ Diag.add('dictate: audio clock asleep after revive — re-arming for a tap'); }catch(e){} armListen(p); return; }
+    try{ Diag.add('dictate: audio clock woke -> '+Speaker.ctx.state); }catch(e){}
   }
   $('#listenMsg').textContent = p._reader ? `${profileName(p._reader)} is reading…` : 'Listen…';
   $('#listenStage').classList.add('reading'); $('#listenStage').dataset.lstate='reading';   // v4.47: hero = the big number; the ear pulses
@@ -3558,7 +3571,7 @@ window.__drillAnswer = async(v)=>{ setEntry(String(v)); await submit(); };   // 
 // Test hook: Bixi's snack bar — live state plus the goal and streak, for the energy-bar suite.
 window.__energy = ()=>{ const el=document.querySelector('#drillEnergy'), s=feedState(); return { n:s.n, full:!!s.full, goal:FEED_GOAL, streak:feedStreak, width: el?el.querySelector('.tp-en-fill').style.width:null, vis: el?getComputedStyle(el).visibility:null }; };
 window.__setFeedDay = d=>{ feedState(); Fun.data.feed.day=d; Fun.save(); };   // test hook: age the snack bar to another day
-const APP_VERSION='2.0.8';
+const APP_VERSION='2.0.9';
 { const _v=document.getElementById('ver'); if (_v) _v.textContent='v'+APP_VERSION; }   // show the real version on Home so updates are visible at a glance
 // Bixi's reserved speech card (home/play/room): give each his face once; his lines render here instead of a bubble that floats over Juni.
 ['bixHomeCard','bixPlayCard','bixRoomCard'].forEach(id=>{ const c=document.getElementById(id), f=c&&c.querySelector('.bix-card-face'); if (f && !f.firstChild){ try{ f.innerHTML=bixArt('happy',34); }catch(e){} } });
@@ -3586,6 +3599,9 @@ document.addEventListener('visibilitychange', ()=>{
 // focus / pageshow fire on some returns where visibilitychange does not; revive now and arm the gesture fallback too.
 window.addEventListener('pageshow', ()=>{ Speaker.revive(); Speaker.armResume(); });
 window.addEventListener('focus', ()=>{ Speaker.revive(); Speaker.armResume(); });
+// Native bridge (Capacitor): the AVAudioSession manager fires this after it re-activates the session (interruption ended,
+// route changed, or app returned to the foreground) so Web Audio resumes immediately even when no visibilitychange fires.
+window.addEventListener('audioSessionResume', ()=>{ try{ Speaker.revive(); Speaker.armResume(); }catch(e){} });
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   // Auto-update: when a NEW service worker takes control (sw.js does skipWaiting + clients.claim on deploy),
   // reload once so the device runs the new build instead of stale cached files. Only wire this when a worker

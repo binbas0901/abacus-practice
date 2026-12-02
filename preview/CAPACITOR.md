@@ -55,6 +55,44 @@ npx cap open ios        # opens the project in Xcode
 Change the appId now if you want a different bundle id — **but never change it after you first ship** (storage is
 scoped to it).
 
+## Step 3.5 — Keep audio alive (native audio session) — REQUIRED, do once
+
+This is why professional audio apps never lose sound on background/idle, and a browser does: the native app owns the
+iOS **audio session**. Without this, Web Audio in the WebView gets suspended and the number voice disappears until a
+restart. Do this once after `cap add ios`; it survives future `cap sync`/`cap copy`.
+
+1. In Xcode's Project navigator, drag **`native/ios/AudioSessionManager.swift`** (from this repo) into the **App**
+   group. Check **"Copy items if needed"** and the **App** target. (Or in Finder, copy it into `ios/App/App/`.)
+
+2. Open **`ios/App/App/AppDelegate.swift`** and make three edits:
+
+   At the top, with the other imports:
+   ```swift
+   import AVFoundation
+   ```
+   Inside `application(_:didFinishLaunchingWithOptions:)`, **before** `return true`:
+   ```swift
+   AudioSessionManager.shared.onShouldResume = { [weak self] in
+       DispatchQueue.main.async {
+           guard let vc = self?.window?.rootViewController as? CAPBridgeViewController else { return }
+           vc.webView?.evaluateJavaScript("window.dispatchEvent(new Event('audioSessionResume'))",
+                                          completionHandler: nil)
+       }
+   }
+   AudioSessionManager.shared.configure()
+   ```
+   Add this method to the `AppDelegate` class (anywhere inside the class body):
+   ```swift
+   func applicationWillEnterForeground(_ application: UIApplication) {
+       AudioSessionManager.shared.reactivate()
+   }
+   ```
+
+That's it. The session is `.playback`/spoken-audio, so audio stays alive through backgrounding, idle, the silent
+switch, calls and Siri; on return/interruption-end it re-activates and tells the web layer to resume. The web app
+already listens for that `audioSessionResume` event (and self-heals on its own as a backstop), so no web change is
+needed. Do **not** add the "audio" UIBackgroundMode — we don't play in the background, and it complicates review.
+
 ## Step 4 — Run it on the iPad (free, proves it works)
 
 1. Plug the iPad into the Mac with USB (first time must be wired).
@@ -103,4 +141,6 @@ npm install @capacitor/preferences @capacitor/filesystem
 
 ## Things to verify on-device (no official docs guarantee these)
 - Progress + recorded voices survive after installing a **new build** over the old one.
-- Audio still plays after backgrounding/returning (Web Audio resume).
+- Audio still plays after backgrounding/returning and after a long idle on the Listening screen (native audio session
+  from Step 3.5 keeps it alive; the web layer resumes as a backstop). Also check: audio recovers after a phone call /
+  Siri interruption, and after plugging/unplugging headphones.
