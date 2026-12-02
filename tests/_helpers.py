@@ -31,3 +31,16 @@ async def pass_gate(pg, open_first=True):
     await pg.wait_for_timeout(50)
     await pg.evaluate(_PASS_GATE_JS)
     await pg.wait_for_timeout(200)
+
+# The lesson exit moved to the lesson kit's shadow-DOM back control (ab-action 'back'); the old light-DOM #exitLesson
+# header is hidden. This drives the real exit regardless.
+async def exit_lesson(pg):
+    await pg.evaluate("""()=>{ const lk=document.getElementById('lesKit');
+      if (lk && !lk.hidden){ lk.dispatchEvent(new CustomEvent('ab-action',{detail:{action:'back'}})); }
+      else { const e=document.getElementById('exitLesson'); if (e) e.click(); } }""")
+
+# Size (px) of the live lesson back control — the kit's shadow back button, or the light-DOM fallback.
+async def lesson_back_size(pg):
+    return await pg.evaluate("""()=>{ const lk=document.getElementById('lesKit');
+      if (lk && !lk.hidden && lk.shadowRoot){ const b=lk.shadowRoot.querySelector('[data-a=back]'); if (b){ const r=b.getBoundingClientRect(); return Math.min(r.width,r.height); } }
+      const e=document.getElementById('exitLesson'); return e ? e.getBoundingClientRect().height : 0; }""")

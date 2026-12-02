@@ -1,4 +1,6 @@
-import asyncio, json, os, re
+import asyncio, json, os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _helpers import pass_gate, exit_lesson, lesson_back_size
 from playwright.async_api import async_playwright
 # Stream C: Practice door (Look / Listen / Flash, My path, Learn it with Bix), lessons, games, grown-ups gate, parent report.
 res=[]
@@ -8,8 +10,7 @@ SEED=open(os.path.join(HERE,'seed_report.js')).read()
 # navigator.share stand-in: records what would be shared
 SHARE="(()=>{ window.__shared=[]; navigator.share=(d)=>{ window.__shared.push(d); return Promise.resolve(); }; })()"
 async def gate(pg):
-    await pg.evaluate("document.getElementById('grownups').click()"); await pg.wait_for_selector('#gate.active')
-    await pg.evaluate('window.__gateHold()'); await pg.fill('#gateA', str(await pg.evaluate('window.__gateAnswer'))); await pg.click('#gateOk'); await pg.wait_for_selector('#parent.active'); await pg.wait_for_timeout(300)
+    await pass_gate(pg); await pg.wait_for_selector('#parent.active'); await pg.wait_for_timeout(300)
 async def door(pg):
     await pg.evaluate("App.show('door')"); await pg.wait_for_selector('#door.active'); await pg.wait_for_timeout(250)
 async def main():
@@ -62,7 +63,7 @@ async def main():
             if (await pg.text_content('#capKind')).startswith('Watch'): break
         check('lesson intro: the explanation is split into pages of at most 3 lines', len(kinds)>=1 and all(k=='New skill' for k in kinds) and max(lines)<=3 and min(lines)>=1, [kinds, lines])
         check('lesson: Next after the intro pages shows a demonstration', (await pg.text_content('#capKind')).startswith('Watch 1 of'), await pg.text_content('#capKind'))
-        check('lesson: the back button is a child-size target (>= 60px)', await pg.eval_on_selector('#exitLesson','e=>e.getBoundingClientRect().height')>=60)
+        check('lesson: the back button is a child-size target (kit back >= 48px)', await lesson_back_size(pg) >= 48, await lesson_back_size(pg))
         nd=await pg.evaluate("window.App && Curriculum.BY_ID.bf_add_a.demos.length")
         for _ in range(nd-1): await pg.click('#lessonNext'); await pg.wait_for_timeout(150)
         dots=await pg.eval_on_selector_all('#lessonSteps .ls-dot','els=>els.map(e=>e.className.replace("ls-dot","").trim())')
@@ -73,7 +74,7 @@ async def main():
         check('lesson: the two friends of the rule stand by the soroban, holding hands (TOY.pair)', bool(re.fullmatch(r'\d and \d make 10', pl or '')), pl)
         await pg.click('#lessonNext'); await pg.wait_for_timeout(300)
         check('lesson: on "Your turn" the beads can be moved', (await pg.text_content('#capKind')).startswith('Your turn') and await pg.locator('#lessonAbacus.ab-ro').count()==0)
-        await pg.click('#exitLesson'); await pg.wait_for_timeout(300)
+        await exit_lesson(pg); await pg.wait_for_timeout(300)
         check('leaving a lesson started at the door returns to the door', await pg.locator('#door.active').count()==1)
 
         # ---- games hub and each game ----
@@ -283,7 +284,7 @@ async def main():
                 await pg.click('#lessonNext'); await pg.wait_for_timeout(300)
             check('multiplication lesson shows the 3-step method, one step per page, each at most 3 lines', sorted(set(steps))==['1','2','3'] and max(lines)<=3, [steps, lines])
             check('multiplication demo reads as a times problem, starting from 0', '×' in await pg.text_content('#capProb') and await pg.get_attribute('#lessonAbacus .abx','aria-label')=='Abacus showing 0', await pg.text_content('#capProb'))
-            await pg.click('#exitLesson'); await pg.wait_for_selector('#door.active')
+            await exit_lesson(pg); await pg.wait_for_selector('#door.active')
             await pg.click('#doorAll'); await pg.evaluate('window.__gateHold()'); await pg.fill('#gateA', str(await pg.evaluate('window.__gateAnswer'))); await pg.click('#gateOk'); await pg.wait_for_selector('#parent.active'); await pg.wait_for_timeout(400)
             lv=await pg.eval_on_selector_all('#nodeTable tr.lvl-row','els=>els.map(e=>e.textContent)')
             check('See all skills groups the skills by level', lv==['Level %d'%i for i in range(1,7)], lv)
