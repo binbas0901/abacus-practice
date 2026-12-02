@@ -44,3 +44,18 @@ async def lesson_back_size(pg):
     return await pg.evaluate("""()=>{ const lk=document.getElementById('lesKit');
       if (lk && !lk.hidden && lk.shadowRoot){ const b=lk.shadowRoot.querySelector('[data-a=back]'); if (b){ const r=b.getBoundingClientRect(); return Math.min(r.width,r.height); } }
       const e=document.getElementById('exitLesson'); return e ? e.getBoundingClientRect().height : 0; }""")
+
+# Launch a game by id through the real launch function (the play-hub cards are now a shadow-DOM kit over 0x0 placeholders).
+async def open_game(pg, gid):
+    await pg.evaluate("(g)=>window.Games.open(g)", gid)
+    await pg.wait_for_selector('#game.active', timeout=8000)
+
+# Exit a game: the game kit's back action routes to #exitGame.click(), which also works via a direct JS click.
+async def exit_game(pg):
+    await pg.evaluate("()=>{ const e=document.getElementById('exitGame'); if (e) e.click(); }")
+
+# Size (px) of the live game back control — the game kit's shadow back button, or the light-DOM fallback.
+async def game_back_size(pg):
+    return await pg.evaluate("""()=>{ const gk=document.getElementById('gameKit');
+      if (gk && !gk.hidden && gk.shadowRoot){ const b=gk.shadowRoot.querySelector('[data-a=back]'); if (b){ const r=b.getBoundingClientRect(); return Math.min(r.width,r.height); } }
+      const e=document.getElementById('exitGame'); return e ? e.getBoundingClientRect().height : 0; }""")

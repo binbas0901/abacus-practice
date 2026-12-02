@@ -34,7 +34,7 @@ async def main():
         check('sticker album is gone (no Stickers button in the room)', await pg.locator('#roomStickers').count()==0)
         gl = await pg.text_content('#gardenLabel')
         check('garden labels by skills mastered, not days', 'skill' in gl.lower(), gl)
-        await pg.click('#exitRoom'); await pg.wait_for_selector('#home.active')
+        await pg.evaluate("()=>{ const e=document.getElementById('exitRoom'); if (e) e.click(); }"); await pg.wait_for_selector('#home.active')
 
         # beads start at 0; a finished practice SET earns one bead toward a treat (real practice earns)
         b0 = await pg.evaluate("window.Treats.wallet().beads")
@@ -46,7 +46,7 @@ async def main():
         await pg.wait_for_function("()=>!!document.querySelector('#drill.active')", timeout=15000)
         await pg.wait_for_selector('#listenGo', timeout=10000)
         await pg.evaluate("()=>{const g=document.querySelector('#listenGo'); if(g) g.click();}")
-        for i in range(10):
+        for i in range(7):   # v2.0.6: a set is 7 problems (was 10)
             await listen_ready(pg); d=await pg.evaluate("()=>window.__drill()"); await ans_pad(pg,'#pad',d['answer']); await pg.wait_for_timeout(300)
         await pg.wait_for_selector('.toy-dialog', timeout=15000); await pg.wait_for_timeout(300)
         b1 = await pg.evaluate("window.Treats.wallet().beads")

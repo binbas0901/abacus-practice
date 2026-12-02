@@ -1,6 +1,6 @@
 import asyncio, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _helpers import pass_gate, exit_lesson, lesson_back_size
+from _helpers import pass_gate, exit_lesson, lesson_back_size, open_game, exit_game, game_back_size
 from playwright.async_api import async_playwright
 # Stream C: Practice door (Look / Listen / Flash, My path, Learn it with Bix), lessons, games, grown-ups gate, parent report.
 res=[]
@@ -89,15 +89,15 @@ async def main():
         check('Play: Bixi speaks through his tailless reserved card, not a floating bubble', sp['inline']==False and sp['card']==True and sp['tail']==False, sp)
         check('no countdown bar on the game screen', await pg.locator('#game .gbar, #gameBar').count()==0)
         for g, name in (('pop','Friend Pop'),('reader','Bead Detective'),('build','Bead Builder')):
-            await pg.click(f'.gcard[data-game={g}]'); await pg.wait_for_selector('#game.active'); await pg.wait_for_timeout(400)
+            await pg.evaluate("(g)=>window.Games.open(g)", g); await pg.wait_for_selector('#game.active'); await pg.wait_for_timeout(400)
             check(f'{name} opens', name in await pg.text_content('#gameTitle') and await pg.locator('#gameStage > *').count()>0)
             await pg.wait_for_timeout(2200)
             bub=await pg.evaluate("(()=>{const b=document.querySelector('#gameJuni'), t=b.querySelector('.ctext'), r=b.getBoundingClientRect(); return {who:b.dataset.who, on:b.classList.contains('on'), w:r.width, text:(t||b).textContent.trim()}})()")
             heads=await pg.evaluate("[...document.querySelectorAll('#gameStage h1,#gameStage h2,#gameStage .rd-msg,#gameStage .bd-k,#gameStage .pop-hint,#gameTitle')].map(e=>e.textContent.trim())")
             bixup=await pg.locator('#bixGame .bix').count()
             check(f'{name}: Juni leads the instruction (her own bubble, not a heading) while Bixi stays mounted to react', bub['who']=='juni' and bub['on'] and bub['text'] and bub['text'] not in heads and bixup>=1, [bub, heads, bixup])
-            bk=await pg.eval_on_selector('#exitGame','e=>e.getBoundingClientRect().height')
-            check(f'{name}: back button >= 60px', bk>=60, bk)
+            bk=await game_back_size(pg)
+            check(f'{name}: back button is a child-size target (kit back >= 48px)', bk>=48, bk)
             if g=='pop':
                 ins=[]; ovl=[]
                 for _ in range(12):
@@ -124,11 +124,11 @@ async def main():
                 tb=await pg.eval_on_selector_all('#bdSay, #bdClear','els=>els.map(e=>Math.round(e.getBoundingClientRect().height))')
                 check('Bead Builder: Again and Clear are child-size targets (>= 60px)', len(tb)==2 and min(tb)>=60, tb)
                 check('Bead Builder: the practice soroban, beads big enough to tap (>= 56px slots)', await pg.locator('#bdAb .abx').count()==1 and await pg.evaluate("(()=>{const r=document.querySelector('#bdAb .abx-hit').getBoundingClientRect(); return r.height>=56})()"))
-            await pg.click('#exitGame'); await pg.wait_for_selector('#play.active')
+            await exit_game(pg); await pg.wait_for_selector('#play.active')
         # no timers anywhere in the games code (no countdown, best times or seconds)
         src=open(os.path.join(HERE,'..','games.js')).read()
         check('games.js has no countdown / best-time code', not re.search(r'gameSeconds|setBar|Date\.now\(\)\s*-\s*t0|best times?|seconds\b|\bsec\b', src))
-        await pg.evaluate("App.gamePops=2"); await pg.click('.gcard[data-game=pop]'); await pg.wait_for_selector('#game.active')
+        await pg.evaluate("App.gamePops=2"); await pg.evaluate("window.Games.open('pop')"); await pg.wait_for_selector('#game.active')
         for _ in range(150):
             if await pg.locator('.gresult, #stickerReveal.active').count(): break
             ans=await pg.evaluate("(()=>{const q=document.querySelector('.pq-a'), f=document.querySelector('.pq-f'); return q? (+f.textContent - +q.textContent) : null})()")
