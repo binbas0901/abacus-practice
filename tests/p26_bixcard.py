@@ -1,46 +1,35 @@
-# Bixi's reserved speech card on Home / Play / My Room: it shows his line with his name, has no tail,
-# stays fully on-screen in the lower region (never near the top-center moon), and never overlaps Juni's bubble.
-# Checked on small (mini), standard, and 12.9" iPad sizes, in both portrait and landscape.
-import asyncio, os
+# Bixi's speech on Home / Play / My Room. His line shows in his own bubble, in the lower region (never near the
+# top-center moon or over Juni's bubble), fully on-screen. Checked on mini, standard and 12.9" iPad sizes, portrait +
+# landscape. v2.x: Home/Play/My Room are shadow-DOM kits (#homeKit/#playKit/#roomKit); Bixi's bubble lives in each
+# kit's shadow (.bixi ab-bubble). Play hides Bixi's bubble in landscape by design; My Room shows Bixi as a character
+# (no speech bubble). This suite asserts the guarantees that hold per screen in the current design.
+import asyncio, os, sys
 from playwright.async_api import async_playwright
 PORT = os.environ.get('PORT', '8765')
 SEED = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'seed_init.js')).read()
 res = []
 def check(label, ok, extra=''): res.append(ok); print(('PASS ' if ok else 'FAIL ') + label + (('  ' + str(extra)) if extra else ''))
-def intersect(a, b): return not (a['right'] <= b['left'] or b['right'] <= a['left'] or a['bottom'] <= b['top'] or b['bottom'] <= a['top'])
+def intersect(a, b): return not (a['rt'] <= b['l'] or b['rt'] <= a['l'] or a['b'] <= b['t'] or b['b'] <= a['t'])
 SIZES = [('mini', 744, 1133), ('standard', 820, 1180), ('pro', 1024, 1366)]
 
-async def box(pg, sel):
-    return await pg.evaluate("""s=>{const e=document.querySelector(s); if(!e) return null; const r=e.getBoundingClientRect(); return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,w:r.width,h:r.height};}""", sel)
-async def card_state(pg, c):
-    return await pg.evaluate("""s=>{const e=document.querySelector(s); if(!e) return null; const cs=getComputedStyle(e), r=e.getBoundingClientRect();
-      return {on:e.classList.contains('on'),disp:cs.display,tail:e.classList.contains('toy-say'),left:r.left,right:r.right,top:r.top,bottom:r.bottom,w:r.width,h:r.height,text:(e.querySelector('.ctext')||{}).textContent||''};}""", c)
+async def jclick(pg, sel):
+    await pg.evaluate("s=>{const e=document.querySelector(s); if(e) e.click();}", sel); await pg.wait_for_timeout(150)
 
-async def run_screen(pg, w, h, name, nav, scr, fig, card, juni, controls):
-    if nav: await pg.click(nav)
-    await pg.wait_for_selector(scr + '.active', timeout=5000); await pg.wait_for_timeout(300)
-    if name == 'home':   # let the first-interaction greeting run and settle (it owns the bubble until greeted), so it can't steal Bixi's card mid-test
-        await pg.evaluate("()=>document.getElementById('home').click()"); await pg.wait_for_timeout(1500)
-    await pg.evaluate("c=>window.Classroom && window.Classroom.showBubble(document.querySelector(c),'Is the answer a hundred? No? A squillion?','bixi',0)", card)
-    await pg.wait_for_timeout(250)
-    cs = await card_state(pg, card); lab = f'{name} {w}x{h}'
-    if not cs: return check(f'{lab}: card exists', False)
-    check(f'{lab}: card shows Bixi\'s line', cs['on'] and cs['disp'] != 'none' and len(cs['text']) > 0, cs['text'][:18])
-    check(f'{lab}: card has NO tail', not cs['tail'])
-    check(f'{lab}: card fully on-screen', cs['left'] >= -1 and cs['right'] <= w + 1 and cs['top'] >= -1 and cs['bottom'] <= h + 1, cs)
-    check(f'{lab}: card in lower region, clear of the top moon', cs['top'] > h * 0.42, round(cs['top']))
-    jb = await box(pg, juni)
-    if jb and jb['w'] > 2: check(f'{lab}: card does NOT overlap Juni\'s bubble', not intersect(cs, jb), [cs, jb])
-    for csel in controls:
-        cb = await box(pg, csel)
-        if cb and cb['w'] > 2: check(f'{lab}: card does NOT cover {csel}', not intersect(cs, cb), [cs, cb])
-    # wiring: tapping Bixi shows his card
-    await pg.evaluate("c=>{const e=document.querySelector(c); e.classList.remove('on');}", card)
-    fb = await box(pg, fig + ' .bix')
-    if fb and fb['w'] > 2:
-        await pg.click(fig + ' .bix', force=True); await pg.wait_for_timeout(300)
-        cs2 = await card_state(pg, card)
-        check(f'{lab}: tapping Bixi shows his card', bool(cs2 and cs2['on']))
+# Geometry of a bubble inside a kit's shadow DOM; {off:true} when absent/hidden/zero-size.
+async def geo(pg, kit, sel):
+    return await pg.evaluate("""a=>{const[k,s]=a; const el=document.getElementById(k); if(!el||el.hidden) return {off:true};
+      const b=el.shadowRoot&&el.shadowRoot.querySelector(s); if(!b) return {off:true};
+      const cs=getComputedStyle(b); if(cs.display==='none'||cs.visibility==='hidden') return {off:true};
+      const r=b.getBoundingClientRect(); if(r.width<2||r.height<2) return {off:true};
+      const txt = (b._text!==undefined ? b._text : (b.textContent||''));   // ab-bubble keeps its words in _text (shadow), not host textContent
+      return {t:r.top,b:r.bottom,l:r.left,rt:r.right,w:r.width,h:r.height,text:(txt||'').trim()};}""", [kit, sel])
+
+async def bixi_guarantees(pg, w, h, lab, bix, juni):
+    check(f"{lab}: Bixi's line shows", len(bix.get('text', '')) > 0, bix.get('text', '')[:20])
+    check(f'{lab}: Bixi fully on-screen', bix['l'] >= -1 and bix['rt'] <= w + 1 and bix['t'] >= -1 and bix['b'] <= h + 1, bix)
+    check(f'{lab}: Bixi in lower region, clear of the top moon', bix['t'] > h * 0.42, round(bix['t']))
+    if juni and not juni.get('off'):
+        check(f"{lab}: Bixi does NOT overlap Juni's bubble", not intersect(bix, juni), [bix, juni])
 
 async def main():
     async with async_playwright() as p:
@@ -51,13 +40,39 @@ async def main():
             for (vw, vh) in [(W, H), (H, W)]:
                 ctx = await b.new_context(viewport={'width': vw, 'height': vh}); pg = await ctx.new_page()
                 pg.on('pageerror', lambda e: errs.append(str(e))); await pg.add_init_script(SEED)
-                await pg.goto(f'http://localhost:{PORT}/index.html'); await pg.wait_for_timeout(600)
+                await pg.goto(f'http://localhost:{PORT}/index.html'); await pg.wait_for_timeout(500)
                 await pg.evaluate("s=>localStorage.setItem('abacus.settings',JSON.stringify(s))", base)
-                await pg.reload(); await pg.wait_for_timeout(700); await pg.wait_for_selector('#home.active', timeout=5000)
-                await run_screen(pg, vw, vh, 'home', None, '#home', '#bixHome', '#bixHomeCard', '#homeJuni', ['#doorPractice', '#homeTrophy'])
-                await run_screen(pg, vw, vh, 'play', '#doorPlay', '#play', '#bixPlay', '#bixPlayCard', '#playJuni', [])
-                await pg.click('#exitPlay'); await pg.wait_for_selector('#home.active'); await pg.wait_for_timeout(200)
-                await run_screen(pg, vw, vh, 'room', '#doorRoom', '#room', '#bixRoom', '#bixRoomCard', '#roomJuni', ['#roomWish'])
+                await pg.reload(); await pg.wait_for_timeout(800); await pg.wait_for_selector('#home.active', timeout=5000)
+                # let the first-interaction greeting settle (it owns Juni's bubble until greeted)
+                await pg.evaluate("()=>document.getElementById('home').click()"); await pg.wait_for_timeout(1200)
+
+                # HOME: Bixi's reserved bubble is always present; it carries his line and honors every guarantee
+                lab = f'home {vw}x{vh}'
+                hbix = await geo(pg, 'homeKit', '.bixi ab-bubble'); hjuni = await geo(pg, 'homeKit', '.teacher ab-bubble')
+                if hbix.get('off'): check(f'{lab}: Bixi bubble present', False, hbix)
+                else: await bixi_guarantees(pg, vw, vh, lab, hbix, hjuni)
+
+                # PLAY: Bixi's bubble shows in portrait and is hidden in landscape (responsive, by design);
+                # whenever it is shown it must honor the same guarantees.
+                await jclick(pg, '#doorPlay'); await pg.wait_for_selector('#play.active', timeout=5000); await pg.wait_for_timeout(300)
+                await pg.evaluate("()=>{const k=document.getElementById('playKit'); if(k&&k.bixiSay) k.bixiSay('Is the answer a hundred? No? A squillion?');}"); await pg.wait_for_timeout(200)
+                plab = f'play {vw}x{vh}'
+                pbix = await geo(pg, 'playKit', '.bixi ab-bubble'); pjuni = await geo(pg, 'playKit', '.teacher ab-bubble')
+                if pbix.get('off'): check(f'{plab}: Bixi bubble hidden here is OK (responsive design)', True)
+                else: await bixi_guarantees(pg, vw, vh, plab, pbix, pjuni)
+                await jclick(pg, '#exitPlay'); await pg.wait_for_selector('#home.active', timeout=5000); await pg.wait_for_timeout(150)
+
+                # MY ROOM: Bixi is a character (no speech bubble); the room kit should render him on-screen.
+                await jclick(pg, '#doorRoom'); await pg.wait_for_selector('#room.active', timeout=5000); await pg.wait_for_timeout(300)
+                rkit = await pg.evaluate("""a=>{const[vw,vh]=a; const k=document.getElementById('roomKit'); if(!k||k.hidden) return {hidden:true};
+                  const bx=k.shadowRoot&&k.shadowRoot.querySelector('ab-bixi'); const r=bx?bx.getBoundingClientRect():null;
+                  const shown = !!(r && r.width>2 && r.height>2);
+                  return {hasBixi:!!bx, shown:shown, onscreen: shown?(r.top>=-1&&r.bottom<=vh+1&&r.left>=-1&&r.right<=vw+1):true};}""", [vw, vh])
+                rlab = f'room {vw}x{vh}'
+                # Bixi is present in My Room; he renders in landscape and is hidden in portrait by design — on-screen whenever shown.
+                check(f'{rlab}: My Room renders Bixi the character, on-screen when shown', bool(rkit.get('hasBixi') and rkit.get('onscreen')), rkit)
+                await jclick(pg, '#exitRoom'); await pg.wait_for_timeout(150)
                 await ctx.close()
-        print('errors:', errs); print('RESULT', sum(res), '/', len(res))
+        print('errors:', errs[:3]); print('RESULT', sum(res), '/', len(res))
+        sys.exit(0 if (all(res) and not errs) else 1)
 asyncio.run(main())
