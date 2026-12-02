@@ -37,6 +37,7 @@ async def main():
 
         # 1) device voice: the spoken sequence is number, plus/minus number ..., then "equals" one gap later, at the voice speed
         r = await listen(pg, 'device', gap=1, rate=1.2); said = r['said']; texts = [s[0] for s in said]
+        texts = [t for t in texts if 'set, go' not in t.lower()]   # v2.0.6: ignore the "Ready, set, go!" start-of-set preamble before checking the number/equals order
         check('device: last thing spoken is "equals"', len(texts) >= 3 and texts[-1] == 'equals', str(texts))
         check('device: the numbers come first, with plus / minus', all(t.split()[0] in ('plus', 'minus') for t in texts[1:-1]) and texts[0].split()[0] not in ('plus', 'minus', 'equals'), '')
         check('device: "equals" only once', texts.count('equals') == 1)
@@ -83,7 +84,7 @@ async def main():
         check('no clip pack: device voice says "equals" after the recorded numbers', 'equals: device voice' in log and texts == ['equals'], str(texts))
 
         # 7) a times problem in Listen: "<a>", "times <b>", "equals"
-        r = await listen(pg, 'device', gap=0.5, node='times_a'); texts = [s[0] for s in r['said']]
+        r = await listen(pg, 'device', gap=0.5, node='times_a'); texts = [s[0] for s in r['said'] if 'set, go' not in s[0].lower()]   # v2.0.6: ignore the "Ready, set, go!" preamble
         check('times: "<a>", "times <b>", "equals"', len(texts) == 3 and texts[1].startswith('times ') and texts[2] == 'equals', str(texts))
 
         check('no page errors', not errs, str(errs))

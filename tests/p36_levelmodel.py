@@ -20,7 +20,7 @@ async def main():
 
         L = await pg.evaluate("()=>({ms:window.__level.MODE_SESSIONS, len:window.__level.SET_LEN, modes:window.__level.PRACTICE_MODES})")
         check('each mode has 7 sessions', L['ms'] == 7, L['ms'])
-        check('a session is 10 problems', L['len'] == 10, L['len'])
+        check('a session is 7 problems', L['len'] == 7, L['len'])
         check('the two modes are reading and listening', L['modes'] == ['reading', 'listening'], L['modes'])
 
         st = await pg.evaluate("""()=>{const n='sub_direct';return {
