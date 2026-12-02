@@ -611,7 +611,7 @@
       const id = 'toydlg' + Date.now().toString(36);
       const paras = String(message || '').split(/\n+/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('');
       back.innerHTML = `<div class="toy-dialog-panel toy-paper" role="alertdialog" aria-modal="true" aria-labelledby="${id}t" aria-describedby="${id}m">`
-        + `<h2 class="toy-dialog-title" id="${id}t">${esc(title)}</h2><div class="toy-dialog-msg" id="${id}m">${paras}</div>`
+        + `<h2 class="toy-dialog-title" id="${id}t">${esc(title)}</h2>${opts.hero ? `<div class="toy-dialog-hero">${esc(opts.hero)}</div>` : ''}<div class="toy-dialog-msg" id="${id}m">${paras}</div>`
         + `<div class="toy-dialog-btns"><button type="button" class="toy-block toy-block--wood toy-block--sm" data-r="0"><span class="toy-block-label">${esc(opts.cancel || 'Cancel')}</span></button>`
         + `<button type="button" class="toy-block toy-block--${opts.danger ? 'red' : 'teal'} toy-block--sm" data-r="1"><span class="toy-block-label">${esc(opts.ok || 'OK')}</span></button></div></div>`;
       const prev = document.activeElement;

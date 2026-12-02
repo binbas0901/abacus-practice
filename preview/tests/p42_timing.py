@@ -4,7 +4,7 @@ from playwright.async_api import async_playwright
 # HARD REQUIREMENT: nothing timing-related shows ANYWHERE while the child is solving — the elapsed time is revealed
 # ONLY on the set-complete screen. This test drives the REAL app and asserts:
 #   (a) NO timer/clock/elapsed value is visible during the set (both modes),
-#   (b) a time ("Set done — M:SS") appears on set-complete,
+#   (b) the set time appears BIG (M:SS) in the set-complete dialog hero (v2.0.6),
 #   (c) `times` persists to the store with bestSet set,
 #   (d) bestSet only improves on a faster set,
 #   (e) after 7 sets the run resets and bestTotal is set.
@@ -66,7 +66,7 @@ async def drive_listen_set(pg, wrongs=()):
     await pg.wait_for_selector('#drill.active', timeout=15000)
     await pg.wait_for_selector('#listenGo', state='visible', timeout=15000)
     await pg.evaluate("()=>{const g=document.querySelector('#listenGo'); if(g) g.click();}")
-    for i in range(10):
+    for i in range(7):
         await listen_ready(pg)
         d = await pg.evaluate("()=>window.__drill()")
         await listen_answer(pg, d['answer'] + (1 if i in wrongs else 0))
@@ -77,7 +77,7 @@ async def drive_listen_set(pg, wrongs=()):
 
 async def drive_reading_set(pg, wrongs=()):
     await pg.wait_for_selector('#drill.active', timeout=15000)
-    for i in range(10):
+    for i in range(7):
         await pg.wait_for_function(
             "i=>{const d=window.__drill(); return d && d.mode==='visual' && d.idx===i && !d.reviewing && d.answer!=null;}",
             arg=i, timeout=15000)
@@ -155,7 +155,7 @@ async def main():
             # finish the whole set
             if mode == 'listening':
                 # already clicked Go + one listen_ready above; answer all 10
-                for i in range(10):
+                for i in range(7):
                     if i > 0:
                         await listen_ready(pg)
                     d = await pg.evaluate("()=>window.__drill()")
@@ -164,9 +164,9 @@ async def main():
                 await drive_reading_set(pg)
 
             await pg.wait_for_selector('.toy-dialog', timeout=20000)
-            body = await pg.text_content('.toy-dialog-msg')
-            m = re.search(r'Set done\s*[—-]\s*(\d{1,2}:\d{2})', body or '')
-            check(mode + ': set-complete shows "Set done — M:SS"', bool(m), body)
+            hero = await pg.text_content('.toy-dialog-hero')
+            m = re.search(r'\d{1,2}:\d{2}', hero or '')
+            check(mode + ': set-complete shows the set time BIG (M:SS) in the dialog hero', bool(m), hero)
             entry = await times_entry(pg, 'sub_direct', mode)
             check(mode + ': times persisted to the store with bestSet set',
                   bool(entry) and isinstance(entry.get('bestSet'), (int, float)) and entry['bestSet'] >= 0, entry)
