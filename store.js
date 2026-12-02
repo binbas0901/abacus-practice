@@ -11,7 +11,19 @@
   const LEGACY = ['settings', 'progress', 'history', 'days', 'fun'];   // single-child keys from v3.x and earlier
 
   function raw(k) { try { const v = localStorage.getItem(P + k); return v == null ? undefined : JSON.parse(v); } catch (e) { return undefined; } }
-  function put(k, v) { try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {} }
+  // A paid app must never lose a child's progress or recorded voices silently. If a write fails (storage full, iOS
+  // eviction, private mode), surface it: log it, flag it, and fire an event the app can warn the parent with — never
+  // just swallow it. Returns whether the write succeeded. (Durable native mirroring is the next step — see CAPACITOR.md.)
+  let lastSaveOk = true;
+  function put(k, v) {
+    try { localStorage.setItem(P + k, JSON.stringify(v)); lastSaveOk = true; return true; }
+    catch (e) {
+      lastSaveOk = false;
+      try { console.error('[Store] save failed for "' + k + '":', (e && e.name) || e); } catch (_) {}
+      try { window.dispatchEvent(new CustomEvent('abacus-save-failed', { detail: { key: k, error: String((e && e.name) || e) } })); } catch (_) {}
+      return false;
+    }
+  }
   function del(k) { try { localStorage.removeItem(P + k); } catch (e) {} }
   function newId() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   const ck = (id, k) => 'c.' + id + '.' + k;
@@ -52,7 +64,8 @@
     activeChild() { return Object.assign({}, children.find(c => c.id === active)); },
     // Per-child keys ('progress','history','days','fun') read the active child; anything else is family-wide.
     get(k, d) { const v = PER_CHILD.includes(k) ? raw(ck(active, k)) : raw(k); return v === undefined ? d : v; },
-    set(k, v) { PER_CHILD.includes(k) ? put(ck(active, k), v) : put(k, v); },
+    set(k, v) { return PER_CHILD.includes(k) ? put(ck(active, k), v) : put(k, v); },
+    saveOk() { return lastSaveOk; },   // false after a failed write (storage full / evicted) — the app warns the parent
     remove(k) { PER_CHILD.includes(k) ? del(ck(active, k)) : del(k); },
     // The app works with one merged settings object; saving splits it back into family + this child.
     loadSettings(defaults) { return Object.assign({}, defaults, raw('family') || {}, raw(ck(active, 'prefs')) || {}); },
