@@ -23,12 +23,15 @@
    keypad with the Check dome needs up to 510px, so Bix's column is what gives way on a narrower iPad: 320px at 1180 and
    wider, down to 196px at 1024 (the smallest supported landscape width). The old fixed 320px left the keypad only 362px
    at 1024 and it slid under the clipboard. Below 1024 (Safari text zoom) the keys and the dome shrink too, never under 64px. */
-#drill.tp{--vh:100dvh;--pad:24px;--gap:16px;--bixcol:clamp(196px,calc(100vw - 860px),320px);--board:262px;--bix:184px;--foot:clamp(112px,11.7vw,138px);--th-max:112px;--tf-max:98px;--ans-h:92px;
+#drill.tp{--vh:calc(100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));--pad:24px;--gap:16px;--bixcol:clamp(196px,calc(100vw - 860px),320px);--board:262px;--bix:184px;--foot:clamp(112px,11.7vw,138px);--th-max:112px;--tf-max:98px;--ans-h:92px;
   --toy-window-x:clamp(96px,11vw,170px);
   --toy-key-w:clamp(84px,7.8vw,108px);
   --toy-key-h:clamp(68px,calc((var(--vh) - var(--toy-wall-h) - 172px)/4),126px);
-  padding:0;gap:0;box-sizing:border-box}
-@supports (height:100dvh){ #drill.tp{--vh:100dvh} }
+  padding:0;gap:0;box-sizing:border-box;min-height:0}
+/* v2.0.6: #drill is a toy-scene (min-height:100dvh) inside the safe-area-padded #app, so on a real iPad it overflowed
+   below the home indicator and clipped the keypad/check. min-height:0 lets it fill the padded area, and --vh (above)
+   subtracts the insets so the keypad budget fits the actually-visible height. On a normal browser (insets 0) this is a no-op. */
+@supports (height:100dvh){ #drill.tp{--vh:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))} }
 
 /* --- on the wall: the wooden quit disc, the set as beads on a brass rod --- */
 #drill .tp-top{position:relative;flex:none;height:var(--toy-wall-h);box-sizing:border-box;display:flex;align-items:flex-start;padding:26px var(--pad) 0 30px}
