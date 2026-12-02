@@ -480,6 +480,9 @@ const Speaker = {
     if (this.extraB64 && this.extra){ try{ this.extra={ buf:await decode(c, unb64(this.extraB64)), map:this.extra.map }; }catch(e){} }
     this.fitted={};
   },
+  // Make sure the audio clock is awake before starting a sequence of clips (e.g. the show-me narration). Resumes a
+  // suspended context, rebuilds+re-decodes a dead one. Call from a gesture path; returns whether it ended up running.
+  async ensureRunning(){ if (this.ctx && this.ctx.state==='running') return true; try{ await this.revive(); }catch(e){} return !!(this.ctx && this.ctx.state==='running'); },
   // Self-heal after the app returns from the background. iOS frequently refuses to resume/rebuild audio OUTSIDE a real
   // finger gesture, so a revive() fired by visibilitychange/pageshow/focus can quietly fail and leave faces moving with
   // no sound. Arm a one-shot, capture-phase listener on the first touch/click after return: it unlocks INSIDE that
@@ -563,6 +566,7 @@ const Speaker = {
   playClip(key, buf, t, off, dur){
     if (!buf) return dur || 0;                                                  // never start a source with no buffer
     const c=this.ctx, rate=snapSpeed('voiceRate', settings.voiceRate); let b=buf, whole=off===undefined;
+    if (c && c.state!=='running'){ try{ c.resume(); }catch(e){} }               // nudge a suspended clock awake before scheduling (gesture paths await revive() first; this best-effort covers incidental clips + SFX)
     if (rate!==1){
       if (this.fitRate!==rate){ this.fitted={}; this.fitRate=rate; }
       b=this.fitted[key];
@@ -2791,7 +2795,9 @@ const JuniNarr = {
 };
 // Animate a solution on an AbacusInput: set the first number, then each bead move from Curriculum.explain.
 async function playSolution(ab, p, isLive, onText, onTerm){
-  ab.clear({animate:false}); let total=0; onText('Watch.'); await sleep(500);
+  ab.clear({animate:false}); let total=0; onText('Watch.');
+  if (Speaker.kind()==='sprite') await Speaker.ensureRunning();   // wake the audio clock so Juni's narration isn't silent after a background/idle trip
+  await sleep(500);
   // Each step: show the caption, start Juni narrating it (assembled clips), and move the beads across her line so
   // voice + beads land together; then hold until the voice finishes. narrMs is 0 when the voice is off -> old timing.
   const run=async(steps)=>{ for (const s of steps){ if(!isLive()) return; onText(stepHtml(s));
@@ -3571,7 +3577,7 @@ window.__drillAnswer = async(v)=>{ setEntry(String(v)); await submit(); };   // 
 // Test hook: Bixi's snack bar — live state plus the goal and streak, for the energy-bar suite.
 window.__energy = ()=>{ const el=document.querySelector('#drillEnergy'), s=feedState(); return { n:s.n, full:!!s.full, goal:FEED_GOAL, streak:feedStreak, width: el?el.querySelector('.tp-en-fill').style.width:null, vis: el?getComputedStyle(el).visibility:null }; };
 window.__setFeedDay = d=>{ feedState(); Fun.data.feed.day=d; Fun.save(); };   // test hook: age the snack bar to another day
-const APP_VERSION='2.0.9';
+const APP_VERSION='2.0.10';
 { const _v=document.getElementById('ver'); if (_v) _v.textContent='v'+APP_VERSION; }   // show the real version on Home so updates are visible at a glance
 // Bixi's reserved speech card (home/play/room): give each his face once; his lines render here instead of a bubble that floats over Juni.
 ['bixHomeCard','bixPlayCard','bixRoomCard'].forEach(id=>{ const c=document.getElementById(id), f=c&&c.querySelector('.bix-card-face'); if (f && !f.firstChild){ try{ f.innerHTML=bixArt('happy',34); }catch(e){} } });
@@ -3602,6 +3608,18 @@ window.addEventListener('focus', ()=>{ Speaker.revive(); Speaker.armResume(); })
 // Native bridge (Capacitor): the AVAudioSession manager fires this after it re-activates the session (interruption ended,
 // route changed, or app returned to the foreground) so Web Audio resumes immediately even when no visibilitychange fires.
 window.addEventListener('audioSessionResume', ()=>{ try{ Speaker.revive(); Speaker.armResume(); }catch(e){} });
+// Data safety: a save can fail if the device is out of space or iOS evicts storage. Never lose a child's progress
+// silently — Diag always records it, and we show the grown-up one gentle notice per session (never mid-drill, so June
+// isn't interrupted; the diagnostics log keeps every occurrence either way).
+let __saveWarned=false;
+window.addEventListener('abacus-save-failed', (e)=>{
+  try{ Diag.add('SAVE FAILED: '+(e.detail&&e.detail.key)+' ('+(e.detail&&e.detail.error)+')'); }catch(_){}
+  if (__saveWarned) return;
+  let inDrill=false; try{ inDrill=$('#drill').classList.contains('active'); }catch(_){}
+  if (inDrill) return;   // defer — don't interrupt practice; the log still has it and the next idle failure notifies
+  __saveWarned=true;
+  try{ TOY.confirm('Couldn’t save progress', 'This iPad may be out of storage, so the latest progress didn’t save. Free up some space to keep progress and recorded voices safe.', { ok:'OK', cancel:'' }); }catch(_){}
+});
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   // Auto-update: when a NEW service worker takes control (sw.js does skipWaiting + clients.claim on deploy),
   // reload once so the device runs the new build instead of stale cached files. Only wire this when a worker
