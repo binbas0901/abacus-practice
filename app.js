@@ -2290,7 +2290,7 @@ function armListen(p){ // show a "Ready" button; the tap that presses it starts 
   $('#listenStage').dataset.lstate='ready';   // v4.47: the card shows only the ear + Ready; secondary controls hide
   const ln=$('#listenNum'); if (ln){ ln.textContent=''; ln.className='flash-num'; }
   const b=$('#listenGo'); b.style.display=''; b.onclick=async()=>{ SpeedPanel.close(); b.style.display='none'; listenArmed=true; Speaker.unlock();
-    try{ await Speaker.prepare(); const ms=Speaker.sayClip('rsg'); if (ms) await sleep(ms+180); else if (Speaker.kind()==='device') await Speaker.sayDevice('Ready, set, go!'); }catch(e){}   // v2.0.6: Juni says "Ready, set, go" before the numbers
+    try{ await Speaker.prepare(); const ms=(idx===0)?Speaker.sayClip('rsg'):0; if (ms) await sleep(ms+180); else if (idx===0 && Speaker.kind()==='device') await Speaker.sayDevice('Ready, set, go!'); }catch(e){}   // v2.0.6: Juni says "Ready, set, go" at the START of the set only (not on a mid-set audio-recovery re-arm)
     dictate(p); };
   // Speed is saved per child and used right away — no speed panel each time; the gear (shown during the drill) opens it to adjust.
 }
@@ -2339,6 +2339,15 @@ async function dictate(p){
   const my=++dictateToken; locked=false; Tool.setReady(true); $('#replayBtn').disabled=true; $('#listenGo').style.display='none';
   if (!p._reader){ await Speaker.prepare(); p._reader = Speaker.pickReader(); } else Speaker.activePid = p._reader;   // replay keeps the same reader
   if (my!==dictateToken) return;
+  // AUDIO WAKE (v2.0.8): iOS suspends the Web Audio clock when the app is backgrounded or left idle. Before reading a
+  // number, make sure the clock is awake: resume it if it's merely suspended; if iOS won't wake it without a finger
+  // (interrupted), show "Ready — tap" again instead of reading into silence (the old path sat on a dead screen until a
+  // ~26s watchdog, which felt like a crash). One tap then wakes the sound and reads the number. Device voice has its own path.
+  if (Speaker.kind()==='sprite' && Speaker.ctx && Speaker.ctx.state!=='running'){
+    try{ await Promise.race([Speaker.ctx.resume(), sleep(450)]); }catch(e){}
+    if (my!==dictateToken) return;
+    if (!Speaker.ctx || Speaker.ctx.state!=='running'){ try{ Diag.add('dictate: audio clock asleep — re-arming for a tap'); }catch(e){} armListen(p); return; }
+  }
   $('#listenMsg').textContent = p._reader ? `${profileName(p._reader)} is reading…` : 'Listen…';
   $('#listenStage').classList.add('reading'); $('#listenStage').dataset.lstate='reading';   // v4.47: hero = the big number; the ear pulses
   const bigNum=$('#listenNum');
@@ -3549,7 +3558,7 @@ window.__drillAnswer = async(v)=>{ setEntry(String(v)); await submit(); };   // 
 // Test hook: Bixi's snack bar — live state plus the goal and streak, for the energy-bar suite.
 window.__energy = ()=>{ const el=document.querySelector('#drillEnergy'), s=feedState(); return { n:s.n, full:!!s.full, goal:FEED_GOAL, streak:feedStreak, width: el?el.querySelector('.tp-en-fill').style.width:null, vis: el?getComputedStyle(el).visibility:null }; };
 window.__setFeedDay = d=>{ feedState(); Fun.data.feed.day=d; Fun.save(); };   // test hook: age the snack bar to another day
-const APP_VERSION='2.0.7';
+const APP_VERSION='2.0.8';
 { const _v=document.getElementById('ver'); if (_v) _v.textContent='v'+APP_VERSION; }   // show the real version on Home so updates are visible at a glance
 // Bixi's reserved speech card (home/play/room): give each his face once; his lines render here instead of a bubble that floats over Juni.
 ['bixHomeCard','bixPlayCard','bixRoomCard'].forEach(id=>{ const c=document.getElementById(id), f=c&&c.querySelector('.bix-card-face'); if (f && !f.firstChild){ try{ f.innerHTML=bixArt('happy',34); }catch(e){} } });
