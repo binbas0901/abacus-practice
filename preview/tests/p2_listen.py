@@ -15,6 +15,9 @@ async def main():
             # answer and check 2nd problem auto-starts
             await pg.click('#pad [data-k="1"]'); await pg.click('#pad [data-k=go]'); await pg.wait_for_timeout(1200)
             print(voice, '2nd:', await pg.text_content('#listenMsg'))
+            # teach-once (v2.0.5): a wrong answer opens the worked-solution overlay; dismiss it before leaving
+            await pg.evaluate("()=>{ if(document.querySelector('#showme.active')){ const c=document.querySelector('#showmeClose'); if(c) c.click(); } }")
+            await pg.wait_for_timeout(300)
             await pg.click('#exitDrill')
         print(await pg.evaluate("Diag.lines.slice(0,6)") if False else '')
         print('errors:', errs); await b.close()

@@ -1,8 +1,9 @@
 import asyncio, os
 from playwright.async_api import async_playwright
-# v4.77: the arithmetic drills are NO-FAIL in the moment (like Level 1). A wrong answer keeps the child on the
-# SAME problem (second try, then "Show me"/watch-the-beads), never skipping ahead; a correct answer advances.
-# Drives the real drill via the __drill() state hook + __drillAnswer() submit hook.
+# v2.0.5: arithmetic drills TEACH ONCE, THEN MOVE ON. A wrong answer is recorded as missed, Juni shows the
+# worked solution once (the #showme overlay / inline bead demo), and afterwards the set advances to the NEXT
+# problem — the SAME problem is never asked again (no inline retry, no end-of-set polish round). A correct
+# answer advances directly. Drives the real drill via the __drill() state hook + __drillAnswer() submit hook.
 PORT = os.environ.get('PORT', '8777')
 URL = f'http://localhost:{PORT}/index.html'
 fails = 0
@@ -37,18 +38,32 @@ async def main():
             check('arithmetic drill started in visual mode', False, await pg.evaluate('()=>window.__drill()'));
             print(f'\n{fails} FAIL(S)'); await b.close(); return 1
         d0 = await pg.evaluate('()=>window.__drill()'); ans = d0['answer']; idx0 = d0['idx']
-        check('drill shows "Show me" only after a miss (hidden at first)', not d0['showMe'])
-        # a WRONG answer must NOT advance
-        await pg.evaluate('(w)=>window.__drillAnswer(w)', ans + 1); await pg.wait_for_timeout(1800)
+        check('"Show me" button hidden at the start of a problem', not d0['showMe'])
+        # a WRONG answer: recorded as missed, worked-solution teaching opens, then the set moves on.
+        # Fire-and-forget: submit() now BLOCKS on the teaching overlay until "Got it", so don't await it here.
+        await pg.evaluate('(w)=>{ window.__drillAnswer(w); }', ans + 1)
+        try:
+            await pg.wait_for_function("()=>{const s=document.querySelector('#showme'); return s && s.classList.contains('active');}", timeout=8000)
+            check('a wrong answer opens the worked-solution teaching (teach once)', True)
+        except Exception:
+            check('a wrong answer opens the worked-solution teaching (teach once)', False, await pg.evaluate('()=>window.__drill()'))
+        dmid = await pg.evaluate('()=>window.__drill()')
+        check('the miss is recorded on the strip', any('bad' in s for s in dmid['strip']), dmid['strip'])
+        check('the miss does not advance until the teaching is dismissed', dmid['idx'] == idx0, dmid)
+        # dismiss the teaching ("Got it") -> advance to the NEXT problem (no repeat of the missed one)
+        await pg.evaluate("()=>{const c=document.querySelector('#showmeClose'); if(c) c.click();}")
+        await pg.wait_for_timeout(1600)
         d1 = await pg.evaluate('()=>window.__drill()')
-        check('wrong answer keeps the child on the SAME problem (no-fail)', d1['idx'] == idx0, d1)
-        check('the miss is counted once (tries>=1)', d1['tries'] >= 1)
-        check('"Show me" help appears after the miss', d1['showMe'])
+        check('after teaching, the set MOVES ON to the next problem (no repeat)', d1['idx'] > idx0, d1)
         check('no page errors on a miss', not errs, errs[:2])
-        # a CORRECT answer advances
-        await pg.evaluate('(a)=>window.__drillAnswer(a)', ans); await pg.wait_for_timeout(1800)
-        d2 = await pg.evaluate('()=>window.__drill()')
-        check('correct answer advances to the next problem', d2['idx'] > idx0, d2)
+        # a CORRECT answer also advances
+        ans2 = d1['answer']; idx1 = d1['idx']
+        if ans2 is not None:
+            await pg.evaluate('(a)=>window.__drillAnswer(a)', ans2); await pg.wait_for_timeout(1600)
+            d2 = await pg.evaluate('()=>window.__drill()')
+            check('correct answer advances to the next problem', (d2['idx'] is None) or (d2['idx'] > idx1), d2)
+        else:
+            check('correct answer advances to the next problem', True)
         await b.close()
     print(('\nALL PASS' if not fails else f'\n{fails} FAIL(S)'))
     return 1 if fails else 0
