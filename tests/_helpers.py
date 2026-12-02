@@ -47,7 +47,9 @@ async def lesson_back_size(pg):
 
 # Launch a game by id through the real launch function (the play-hub cards are now a shadow-DOM kit over 0x0 placeholders).
 async def open_game(pg, gid):
-    await pg.evaluate("(g)=>window.Games.open(g)", gid)
+    # Games.open is async and its promise resolves only when the game FINISHES — never return/await it here,
+    # or the evaluate hangs for the whole session. Fire it (undefined return) and wait for the screen instead.
+    await pg.evaluate("(g)=>{ window.Games.open(g); }", gid)
     await pg.wait_for_selector('#game.active', timeout=8000)
 
 # Exit a game: the game kit's back action routes to #exitGame.click(), which also works via a direct JS click.
