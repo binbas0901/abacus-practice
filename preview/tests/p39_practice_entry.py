@@ -84,9 +84,14 @@ async def main():
         ctx, pg, errs = await new_page(b)
         await setup_node(pg, 'add_direct', learned=False)
         await pg.evaluate("document.getElementById('doorPractice').click()")
+        # v2.0.x: a new skill first OFFERS a quick lesson ("Learn it" / "Just practice"); accept it to reach the lesson
+        await pg.wait_for_selector('.toy-dialog [data-r="1"]', timeout=10000)
+        offered = await pg.text_content('.toy-dialog')
+        check('first-time: tapping Practice offers the welcome lesson first', 'lesson' in (offered or '').lower(), (offered or '')[:40])
+        await pg.click('.toy-dialog [data-r="1"]')   # "Learn it"
         await pg.wait_for_function("()=>!!document.querySelector('#lesson.active')", timeout=15000)
         st = await pg.evaluate("()=>({lesson:!!document.querySelector('#lesson.active'), pick:!!document.querySelector('#practicePick.active'), on:window.__practice.on})")
-        check('first-time: tapping Practice teaches the welcome lesson first', st['lesson'] is True and st['pick'] is False, st)
+        check('first-time: accepting the offer teaches the welcome lesson before the picker', st['lesson'] is True and st['pick'] is False, st)
         check('first-time: a Skip control is available on the lesson', (await pg.evaluate("()=>{const b=document.querySelector('#lessonSkip'); return !!b && b.offsetParent!==null;}")), True)
         # skipping the welcome lesson drops into the picker (not stuck on the lesson)
         await pg.evaluate("()=>{const b=document.querySelector('#lessonSkip'); if(b) b.click();}")

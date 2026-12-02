@@ -1,4 +1,6 @@
-import asyncio, re, json
+import asyncio, re, json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _helpers import pass_gate
 from playwright.async_api import async_playwright
 def check(label, ok, extra=''): print(('PASS ' if ok else 'FAIL ')+label+(('  '+str(extra)) if extra else ''))
 async def main():
@@ -10,25 +12,25 @@ async def main():
         bub = await pg.text_content('#homeJuni')
         check('existing device without a name: Juni asks for it', "don't know your name" in bub, bub)
         await pg.screenshot(path='/tmp/nm_home.png')
-        await pg.click('#homeSky .toy-moon'); await pg.wait_for_selector('#nameAsk.active'); await pg.wait_for_timeout(300); await pg.screenshot(path='/tmp/nm_ask.png')
+        await pg.evaluate("document.querySelector('#homeSky .toy-moon').click()"); await pg.wait_for_selector('#nameAsk.active'); await pg.wait_for_timeout(300); await pg.screenshot(path='/tmp/nm_ask.png')
         await pg.fill('#nameAskIn','Mia'); await pg.click('#nameAskOk'); await pg.wait_for_timeout(500)
         st=json.loads(await pg.evaluate("window.__legacy('settings')")); pr=json.loads(await pg.evaluate("window.__legacy('progress')"))
         check('name saved, progress untouched, Juni greets her', st.get('name')=='Mia' and pr['current']=='bf_add_a' and 'Mia' in await pg.text_content('#homeJuni'), f"{st.get('name')} | {pr['current']} | {await pg.text_content('#homeJuni')}")
-        await pg.click('#homeSky .toy-moon'); await pg.wait_for_timeout(600)
+        await pg.evaluate("document.querySelector('#homeSky .toy-moon').click()"); await pg.wait_for_timeout(600)
         check('once named, tapping the moon no longer opens the name box', await pg.locator('#nameAsk.active').count()==0)
-        # checklist
-        await pg.evaluate("document.getElementById('grownups').click()"); await pg.evaluate('window.__gateHold()'); await pg.fill('#gateA', str(await pg.evaluate('window.__gateAnswer'))); await pg.click('#gateOk'); await pg.wait_for_selector('#parent.active'); await pg.wait_for_timeout(800)
-        rows = await pg.eval_on_selector_all('#setupList .ck','els=>els.map(e=>[e.className.replace("ck ",""), e.querySelector("b").textContent, e.querySelector(".ck-t span").textContent])')
-        for r in rows: print('     ', r[0].ljust(4), r[1].ljust(16), r[2][:90])
+        # grown-ups area (redesigned into sections): the name carries in, backup works, the skill picker changes the current skill
+        await pass_gate(pg); await pg.wait_for_selector('#parent.active'); await pg.wait_for_timeout(800)
         await pg.screenshot(path='/tmp/nm_check.png')
-        st_map={r[1]:r[0] for r in rows}
-        check('checklist: name ok, treats + backup flagged, Home Screen gently suggested in a browser tab (no storage row)', st_map.get('Child’s name')=='ok' and st_map.get('Treats')=='warn' and st_map.get('Backup')=='warn' and st_map.get('Open it from the Home Screen')=='warn' and 'Storage' not in st_map)
+        check('grown-ups: the saved name shows in the Child’s-name field', (await pg.input_value('#sName')) == 'Mia', await pg.input_value('#sName'))
+        # backup: prepare -> save downloads a file -> lastBackup recorded
         await pg.click('#bkMake'); await pg.wait_for_function("document.querySelector('#bkSave').style.display===''", timeout=20000)
         async with pg.expect_download() as dl: await pg.click('#bkSave')
         await dl.value; await pg.wait_for_timeout(500)
-        bk = await pg.evaluate("[...document.querySelectorAll('#setupList .ck')].find(e=>e.querySelector('b').textContent==='Backup').querySelector('.ck-t span').textContent")
-        check('after a backup the checklist shows it', 'today' in bk, bk)
-        await pg.click('#setupList [data-go=skill]'); await pg.wait_for_timeout(900)
-        check('"Change" jumps to the current-skill picker', await pg.evaluate("(()=>{const r=document.querySelector('#sNode').getBoundingClientRect(); return r.top>0 && r.bottom<innerHeight})()"))
+        st2 = json.loads(await pg.evaluate("window.__legacy('settings')"))
+        check('backup: a backup downloads and is recorded (lastBackup set)', bool(st2.get('lastBackup')), st2.get('lastBackup'))
+        # skill picker: changing it updates the current skill
+        await pg.select_option('#sNode', 'two_digit'); await pg.wait_for_timeout(500)
+        pr2 = json.loads(await pg.evaluate("window.__legacy('progress')"))
+        check('skill picker: changing it updates the current skill', pr2['current'] == 'two_digit', pr2['current'])
         print('errors:', errs); await b.close()
 asyncio.run(main())

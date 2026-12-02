@@ -1,8 +1,9 @@
-import asyncio, time, re
+import asyncio, time, re, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _helpers import pass_gate
 from playwright.async_api import async_playwright
 async def gate(pg):
-    await pg.evaluate("document.getElementById('grownups').click()"); await pg.wait_for_selector('#gate.active')
-    await pg.evaluate('window.__gateHold()'); await pg.fill('#gateA', str(await pg.evaluate('window.__gateAnswer'))); await pg.click('#gateOk'); await pg.wait_for_selector('#parent.active')
+    await pass_gate(pg); await pg.wait_for_selector('#parent.active')
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox','--autoplay-policy=no-user-gesture-required','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'])

@@ -1,8 +1,10 @@
 """Listen says "equals" after the last number, on every voice path, in the same rhythm as the numbers:
 device voice (speechSynthesis), built-in clips (Linda), a recorded family voice with and without its own "equals",
 the clip pack missing (device voice says it), and a times problem ("seven", "times five", "equals")."""
-import asyncio, os
+import asyncio, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.async_api import async_playwright
+from _helpers import pass_gate
 HERE = os.path.dirname(os.path.abspath(__file__)); URL = 'http://localhost:%s/index.html' % os.environ.get('PORT', '8765')
 WORDS = "['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety','hundred','plus','minus','yes','not quite']"
 SEED = """(async(extra)=>{
@@ -37,6 +39,7 @@ async def main():
 
         # 1) device voice: the spoken sequence is number, plus/minus number ..., then "equals" one gap later, at the voice speed
         r = await listen(pg, 'device', gap=1, rate=1.2); said = r['said']; texts = [s[0] for s in said]
+        texts = [t for t in texts if 'set, go' not in t.lower()]   # v2.0.6: ignore the "Ready, set, go!" start-of-set preamble before checking the number/equals order
         check('device: last thing spoken is "equals"', len(texts) >= 3 and texts[-1] == 'equals', str(texts))
         check('device: the numbers come first, with plus / minus', all(t.split()[0] in ('plus', 'minus') for t in texts[1:-1]) and texts[0].split()[0] not in ('plus', 'minus', 'equals'), '')
         check('device: "equals" only once', texts.count('equals') == 1)
@@ -70,7 +73,7 @@ async def main():
 
         # 5) the recorder offers "equals" as a 34th word and says what happens without it
         await pg.evaluate(SEED + "(false)"); await pg.reload(); await pg.wait_for_timeout(400)
-        await pg.evaluate("document.getElementById('grownups').click()"); await pg.wait_for_selector('#gate.active'); await pg.evaluate('window.__gateHold()'); await pg.fill('#gateA', str(await pg.evaluate('window.__gateAnswer'))); await pg.click('#gateOk'); await pg.wait_for_selector('#parent.active'); await pg.wait_for_timeout(600)
+        await pass_gate(pg, open_first=True); await pg.wait_for_selector('#parent.active'); await pg.wait_for_timeout(600)   # shadow-DOM keypad kit (or text fallback)
         await pg.evaluate("document.querySelector('#recBody').scrollIntoView({block:'center'})"); await pg.wait_for_timeout(300)
         word = await pg.text_content('#recWord'); count = await pg.text_content('#recCount'); status = await pg.text_content('#recStatus')
         check('recorder: goes to "equals" (34 / 34) when the numbers are done', word == 'equals' and count.replace(' ', '') == '34/34', f'{word} {count}')
@@ -83,7 +86,7 @@ async def main():
         check('no clip pack: device voice says "equals" after the recorded numbers', 'equals: device voice' in log and texts == ['equals'], str(texts))
 
         # 7) a times problem in Listen: "<a>", "times <b>", "equals"
-        r = await listen(pg, 'device', gap=0.5, node='times_a'); texts = [s[0] for s in r['said']]
+        r = await listen(pg, 'device', gap=0.5, node='times_a'); texts = [s[0] for s in r['said'] if 'set, go' not in s[0].lower()]   # v2.0.6: ignore the "Ready, set, go!" preamble
         check('times: "<a>", "times <b>", "equals"', len(texts) == 3 and texts[1].startswith('times ') and texts[2] == 'equals', str(texts))
 
         check('no page errors', not errs, str(errs))
