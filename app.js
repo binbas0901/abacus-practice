@@ -9,9 +9,9 @@ const NODES = C.NODES, NODE_IDX = Object.fromEntries(NODES.map((n,i)=>[n.id,i]))
 
 /* ---------------- storage ---------------- */
 const DEFAULTS = {
-  count:7, operands:0, sfx:true, speakFeedback:true, name:'',
+  count:7, operands:0, sfx:true, speakFeedback:false, name:'',   // speakFeedback = per-problem spoken cheer (Juni verdict + Bixi); off by default (v2.0.6) — it distracted during the set
   termGap:0.65, sayPlus:true, voice:'juni', voiceRate:1.0, answerPause:0.5,
-  flashSec:1.0, flashGap:0.2, flashN:3, profiles:[], recPid:null, bixTalks:true, bixVoice:'gigi', settingsVersion:6,
+  flashSec:1.0, flashGap:0.2, flashN:3, profiles:[], recPid:null, bixTalks:true, bixVoice:'gigi', settingsVersion:7,
   bixiMistakes:true, bixiSilly:'normal',   // classroom: Bixi makes mistakes in lessons; how often Bixi's silliness fires
 };
 // All saving goes through store.js: family-wide settings are shared, progress and treats are per child.
@@ -45,6 +45,10 @@ function snapSpeed(k, v){ const s=SPEED[k]; v=parseFloat(v); if (!isFinite(v)) v
   delete settings.gap; delete settings.gapMin; delete settings.gapMax;
 })();
 if (needsV6){ settings.settingsVersion=6; saveSettings(); }   // persist the v6 voice upgrade after the gap->termGap conversion
+// v7: per-problem spoken cheer (Juni's verdict + Bixi's reactions after each answer) now defaults OFF — it distracted
+// during the set. The end-of-set celebration and the answer ding stay. Existing profiles move to the quiet default once;
+// re-enable any time with Grown-ups -> "Speak feedback".
+if ((settings.settingsVersion||1) < 7){ settings.speakFeedback = false; settings.settingsVersion = 7; saveSettings(); }
 let history = load('history', []);
 let days = load('days', {});
 // progress: {current:nodeId, nodes:{id:{lesson:bool, mastered:'auto'|'parent'|null, hist:[{ok,day}]}}}
@@ -2541,7 +2545,7 @@ async function submit(){
     const mf=methodFeedback(p); if (mf) p._method=mf.ok;
     // Juni gives the method win: a clean friend-move maps to a recorded praise clip; a correction keeps the dynamic hint as her text.
     if (mf && mf.text){
-      if (mf.ok && mf.key) JB.say(PRAISE_TEXT[mf.key], mf.key, 1800);
+      if (mf.ok && mf.key) JB.say(PRAISE_TEXT[mf.key], settings.speakFeedback ? mf.key : null, 1800);   // caption stays; the spoken praise clip follows the per-problem cheer setting
       else JB.say(mf.text, null, mf.ok?1800:3600);
     }
     else JB.say('Yes! Well done.', null, 1400);
@@ -3545,7 +3549,7 @@ window.__drillAnswer = async(v)=>{ setEntry(String(v)); await submit(); };   // 
 // Test hook: Bixi's snack bar — live state plus the goal and streak, for the energy-bar suite.
 window.__energy = ()=>{ const el=document.querySelector('#drillEnergy'), s=feedState(); return { n:s.n, full:!!s.full, goal:FEED_GOAL, streak:feedStreak, width: el?el.querySelector('.tp-en-fill').style.width:null, vis: el?getComputedStyle(el).visibility:null }; };
 window.__setFeedDay = d=>{ feedState(); Fun.data.feed.day=d; Fun.save(); };   // test hook: age the snack bar to another day
-const APP_VERSION='2.0.6';
+const APP_VERSION='2.0.7';
 { const _v=document.getElementById('ver'); if (_v) _v.textContent='v'+APP_VERSION; }   // show the real version on Home so updates are visible at a glance
 // Bixi's reserved speech card (home/play/room): give each his face once; his lines render here instead of a bubble that floats over Juni.
 ['bixHomeCard','bixPlayCard','bixRoomCard'].forEach(id=>{ const c=document.getElementById(id), f=c&&c.querySelector('.bix-card-face'); if (f && !f.firstChild){ try{ f.innerHTML=bixArt('happy',34); }catch(e){} } });
