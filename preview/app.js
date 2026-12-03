@@ -526,7 +526,7 @@ const Speaker = {
     return this.loading.extra;
   },
   // Juni's small sfx pack: a slower "Ready, set, go" + standalone "plus"/"minus"/"times" so a sign plays as its own
-  // clip with a real pause before the number (kept apart from the big number sprite, which is never rebuilt). (v2.0.12)
+  // clip with a real pause before the number (kept apart from the big number sprite, which is never rebuilt). (v2.0.13)
   async loadSfx(){
     if (this.sfx) return; if (this.loading.sfx) return this.loading.sfx;
     this.loading.sfx=(async()=>{ try{ const c=this.ensureCtx(); const {map,b64}=await this.voiceFile('juni-sfx', 15000); this.sfxB64=b64; this.sfx={ buf:await decode(c, unb64(b64)), map:map.sprite }; }catch(e){ Diag.add('juni-sfx not loaded: '+(e&&e.message||e)); } delete this.loading.sfx; })();
@@ -586,7 +586,7 @@ const Speaker = {
   },
   // Play one sprite clip of the current voice right now (e.g. "Ready, set, go" before a listen set). Returns ms (0 if unavailable). (v2.0.6)
   sayClip(id){ if (this.kind()!=='sprite' || !this.ctx) return 0;
-    if (settings.voice==='juni' && this.sfx && this.sfx.map[id]){ const sp=this.sfx.map[id]; this.playClip('sfx:'+id, this.sfx.buf, Math.max(this.ctx.currentTime+0.05,0), sp[0], sp[1]); return (sp[1]||0)*1000; }   // slower rsg from the sfx pack (v2.0.12)
+    if (settings.voice==='juni' && this.sfx && this.sfx.map[id]){ const sp=this.sfx.map[id]; this.playClip('sfx:'+id, this.sfx.buf, Math.max(this.ctx.currentTime+0.05,0), sp[0], sp[1]); return (sp[1]||0)*1000; }   // slower rsg from the sfx pack (v2.0.13)
     const buf=this.sprite[settings.voice], m=this.spriteMap[settings.voice]; if(!buf||!m||!m[id]) return 0; const sp=m[id]; this.playClip(settings.voice+':'+id, buf, Math.max(this.ctx.currentTime+0.05,0), sp[0], sp[1]); return (sp[1]||0)*1000; },
   // Schedule one term at audio-clock time `when`; returns end time. Only when canSchedule().
   hasTimes(){ const m=this.spriteMap[settings.voice]; return !!(m && m.t2 && m.t9); },   // voice has "times N" clips -> multiplication can be spoken in-voice (not device)
@@ -599,7 +599,7 @@ const Speaker = {
       const buf=this.sprite[settings.voice], m=this.spriteMap[settings.voice];
       const a=Math.abs(d);
       // The sign (plus/minus/times) is spoken as its OWN clip from the sfx pack, then a real pause, then the bare
-      // number — so the sign never runs into the number. (juni only; other voices keep the combined clip.) (v2.0.12)
+      // number — so the sign never runs into the number. (juni only; other voices keep the combined clip.) (v2.0.13)
       const sign = kind==='times' ? 'times' : (first ? null : d<0 ? 'minus' : (settings.sayPlus ? 'plus' : null));
       const useSfxSign = sign && settings.voice==='juni' && this.sfx && this.sfx.map[sign];
       if (useSfxSign){
@@ -2581,6 +2581,7 @@ async function submit(){
   const val=Tool.value(); const p=problems[idx];
   if (val===null){ shake(); return; }
   if (Tool.kind==='beads' && !Tool.ab.moves().length && val===0){ JB.say('Move the beads first, then tap Check.', null, 2200); shake(); return; }
+  if (mode==='listen'){ dictateToken++; Speaker.stop(); }   // v2.0.13: the instant they answer, cut any still-scheduled spoken numbers so the old problem never bleeds into the next
   locked=true; submitting=true; const fb=$('#feedback');
   if (LT){   // level test: no right/wrong on the screen, just on to the next one
     LT.answers[idx]={value:val, atMs:Date.now()-LT.start}; results[idx]=val===p.answer; Sfx.pop(); fb.textContent='Got it.';
@@ -2812,7 +2813,7 @@ const JuniNarr = {
       const v = settings.voice, buf = Speaker.sprite[v], m = Speaker.spriteMap[v]; if (!buf || !m) return 0;
       let t = Math.max(Speaker.ctx.currentTime + 0.06, 0); const start = t;
       for (const tok of toks){ const id = (typeof tok==='string') ? tok : ('n'+tok.n); const sp = m[id]; if (!sp) continue;
-        t += Speaker.playClip(v+':'+id, buf, t, sp[0], sp[1]) + 0.18; }   // v2.0.12: wider breath between the stitched show-me words (less run-together / machine-gun)
+        t += Speaker.playClip(v+':'+id, buf, t, sp[0], sp[1]) + 0.18; }   // v2.0.13: wider breath between the stitched show-me words (less run-together / machine-gun)
       return Math.round((t - start) * 1000);
     }catch(e){ return 0; }
   },
@@ -3602,7 +3603,7 @@ window.__drillAnswer = async(v)=>{ setEntry(String(v)); await submit(); };   // 
 // Test hook: Bixi's snack bar — live state plus the goal and streak, for the energy-bar suite.
 window.__energy = ()=>{ const el=document.querySelector('#drillEnergy'), s=feedState(); return { n:s.n, full:!!s.full, goal:FEED_GOAL, streak:feedStreak, width: el?el.querySelector('.tp-en-fill').style.width:null, vis: el?getComputedStyle(el).visibility:null }; };
 window.__setFeedDay = d=>{ feedState(); Fun.data.feed.day=d; Fun.save(); };   // test hook: age the snack bar to another day
-const APP_VERSION='2.0.12';
+const APP_VERSION='2.0.13';
 { const _v=document.getElementById('ver'); if (_v) _v.textContent='v'+APP_VERSION; }   // show the real version on Home so updates are visible at a glance
 // Bixi's reserved speech card (home/play/room): give each his face once; his lines render here instead of a bubble that floats over Juni.
 ['bixHomeCard','bixPlayCard','bixRoomCard'].forEach(id=>{ const c=document.getElementById(id), f=c&&c.querySelector('.bix-card-face'); if (f && !f.firstChild){ try{ f.innerHTML=bixArt('happy',34); }catch(e){} } });
@@ -3620,6 +3621,12 @@ document.addEventListener('visibilitychange', ()=>{
   // A hidden tab is not solving time: hold the silent set clock so a gap between sittings never counts.
   if (document.hidden){
     SetClock.pause();
+    // v2.0.13: leaving the screen (minimize / app to background / tab switch) cuts ALL spoken audio — the listening
+    // numbers, any show-me demo, and character voices — so nothing keeps talking off-screen. The sequence is dead;
+    // the child re-taps (Ready / say-it-again) on return. (Context still revives below so future audio works.)
+    try{ dictateToken++; demoToken++; showToken++; demoing=false; Speaker.stop(); }catch(e){}
+    try{ if (typeof stopVoices==='function') stopVoices(); }catch(e){}
+    try{ if (typeof Fun!=='undefined' && Fun.BixVoice && Fun.BixVoice.stop) Fun.BixVoice.stop(); }catch(e){}
     Speaker.armResume();                 // arm the next-tap self-heal while we're away (iOS kills audio in the background)
   } else {
     SetClock.resume();
