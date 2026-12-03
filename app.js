@@ -1105,7 +1105,7 @@ function driveGameKit(on, info){
   el.hidden = !on;
 }
 
-function goPlay(){ stopVoices(); Games.renderHub(); drivePlayKit(); toySky('#playSky'); const bp=$('#bixPlay'); toyBix(bp, 'happy', {size:84, keep:false, bubble:false});
+function goPlay(){ stopVoices(); stopDemo(); Games.renderHub(); drivePlayKit(); toySky('#playSky'); const bp=$('#bixPlay'); toyBix(bp, 'happy', {size:84, keep:false, bubble:false});
   // Juni leads the hub invite from the window; Bixi is the quiet, reacting sidekick (his joke moment still fires after her line).
   Fun.Mascot.quiet(bp); juniSayOn($('#playJuni'), $('#playSky'), 'j_play_pick', 'Pick a game! Every game gives you a sticker.');   // caption matches the recorded clip
   show('play'); setTimeout(()=>{ if ($('#play').classList.contains('active')) maybeBixiMoment(bp); }, 2600); }
@@ -1228,7 +1228,7 @@ function renderRoom(){
   driveRoomKit();            // overlay the kit; keeps #garden/#jar live via slots
   return n;
 }
-function goRoom(){ stopVoices();
+function goRoom(){ stopVoices(); stopDemo();
   renderRoom(); show('room');
   // Bixi shrinks to a quiet sidekick on the table; Juni leads the jar line from the window moon.
   const br=$('#bixRoom'); toyBix(br, 'happy', {size:84, bubble:false}); Fun.Mascot.quiet(br);
@@ -2749,6 +2749,10 @@ $('#exitDrill').addEventListener('click', ()=>{ stopVoices(); endDrill(); LT=nul
 
 /* ---- show me: the bead moves for each number, on the Workshop soroban ---- */
 let showAb=null, showToken=0, demoToken=0, demoing=false;
+// Cancel any in-progress "show me" demo and silence its narration (Speaker sprite clips) when the child leaves the
+// screen mid-demo. stopVoices() only cuts Classroom/Bixi voices, not the Speaker, so leaving via home/play/room used
+// to let Juni keep talking off-screen. Call this from every leave path.
+function stopDemo(){ demoToken++; showToken++; demoing=false; try{ Speaker.stop(); }catch(e){} try{ const at=$('#answerTool'); if (at) at.classList.remove('demo'); }catch(e){} }
 // Escape only &, <, > (apostrophes/quotes are safe inside element text), THEN bold digits.
 // NB: must not esc() apostrophes first — that makes &#39;, whose "39" the digit-bolder below would wrap in <b>,
 // shattering the entity so it shows as literal "&#39;" on screen (the "#39" bug). v2.0.5
@@ -2826,7 +2830,7 @@ async function showMe(p){
     if (my===showToken) $('#showmeProb').innerHTML=probHtml(-1)+' <i>=</i> '+p.answer; };
   $('#showmeReplay').onclick=run;
   juniSayOn(null, $('#showmeBix'), 'j_showme', 'Watch the beads move.', 0);   // Juni: reuse j_showme
-  await new Promise(res=>{ $('#showmeClose').onclick=()=>{ showToken++; $('#showme').classList.remove('active'); res(); }; run(); });
+  await new Promise(res=>{ $('#showmeClose').onclick=()=>{ showToken++; try{ Speaker.stop(); }catch(e){} $('#showme').classList.remove('active'); res(); }; run(); });
   SetClock.resume();
 }
 
@@ -3526,7 +3530,7 @@ window.App = {
   goRoom, startMode, openPractice, renderHome: ()=>renderHome(),
   quietNow: ()=> $('#drill').classList.contains('active') && mode==='listen' && (locked || dictateToken>0 && $('#listenMsg').textContent!=='Your answer?'),
   nodes: ()=>NODES, nodeTitle: id=>(C.BY_ID[id]||{}).title||id,
-  goHome(){ renderHome.introDone=false; renderHome(); show('home'); },
+  goHome(){ stopVoices(); stopDemo(); renderHome.introDone=false; renderHome(); show('home'); },
   // Apply the first-time setup (or a repeated level check): name, current skill, and what counts as learned.
   applySetup({name, current, how, mastered=[]}){
     if (name) settings.name=name;
