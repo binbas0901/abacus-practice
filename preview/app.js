@@ -433,7 +433,7 @@ const ClipStore = {
 };
 
 const Speaker = {
-  ctx:null, sprite:{}, spriteMap:{}, spriteB64:{}, extraB64:null, recs:{}, recLoaded:{}, loading:{}, playing:[], ttsVoices:[], ttsReady:false, activePid:null, turn:0,
+  ctx:null, sprite:{}, spriteMap:{}, spriteB64:{}, extraB64:null, sfx:null, sfxB64:null, recs:{}, recLoaded:{}, loading:{}, playing:[], ttsVoices:[], ttsReady:false, activePid:null, turn:0,
   init(){
     if ('speechSynthesis' in window){
       const loadV = () => { this.ttsVoices = speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)); fillVoiceSelect(); };
@@ -478,6 +478,7 @@ const Speaker = {
     const c=this.ctx; if (!c) return;
     for (const k in this.spriteB64){ try{ this.sprite[k]=await decode(c, unb64(this.spriteB64[k])); }catch(e){ try{ Diag.add('redecode '+k+' failed'); }catch(_){} } }
     if (this.extraB64 && this.extra){ try{ this.extra={ buf:await decode(c, unb64(this.extraB64)), map:this.extra.map }; }catch(e){} }
+    if (this.sfxB64 && this.sfx){ try{ this.sfx={ buf:await decode(c, unb64(this.sfxB64)), map:this.sfx.map }; }catch(e){} }
     this.fitted={};
   },
   // Make sure the audio clock is awake before starting a sequence of clips (e.g. the show-me narration). Resumes a
@@ -514,7 +515,7 @@ const Speaker = {
   async prepare(){ // load whatever the current voice needs
     const k=this.kind();
     if (k==='rec'){ for (const pid of this.recPids()) await this.loadRec(pid); return this.loadExtra(); }
-    if (k==='sprite'){ await this.loadSprite(settings.voice); return this.loadExtra(); }
+    if (k==='sprite'){ await this.loadSprite(settings.voice); if (settings.voice==='juni') this.loadSfx(); return this.loadExtra(); }
   },
   // One voice file: audio/voice-<key>.js calls window.__VOICE_LOADED(key, {sprite}, mp3 base64).
   voiceFile(key, ms){ return new Promise((res,rej)=>{ const prev=window.__VOICE_LOADED; window.__VOICE_LOADED=(k,m,b)=>{ if(k===key) res({map:m,b64:b}); else if (prev) prev(k,m,b); }; const s=document.createElement('script'); s.src='audio/voice-'+key+'.js'; s.onerror=()=>rej(new Error('no voice file')); document.head.appendChild(s); setTimeout(()=>rej(new Error('timeout')),ms); }); },
@@ -523,6 +524,13 @@ const Speaker = {
     if (this.extra) return; if (this.loading.extra) return this.loading.extra;
     this.loading.extra=(async()=>{ try{ const c=this.ensureCtx(); const {map,b64}=await this.voiceFile('ljspeech-extra', 15000); this.extraB64=b64; this.extra={ buf:await decode(c, unb64(b64)), map:map.sprite }; }catch(e){ Diag.add('extra words not loaded: '+(e&&e.message||e)); } delete this.loading.extra; })();
     return this.loading.extra;
+  },
+  // Juni's small sfx pack: a slower "Ready, set, go" + standalone "plus"/"minus"/"times" so a sign plays as its own
+  // clip with a real pause before the number (kept apart from the big number sprite, which is never rebuilt). (v2.0.12)
+  async loadSfx(){
+    if (this.sfx) return; if (this.loading.sfx) return this.loading.sfx;
+    this.loading.sfx=(async()=>{ try{ const c=this.ensureCtx(); const {map,b64}=await this.voiceFile('juni-sfx', 15000); this.sfxB64=b64; this.sfx={ buf:await decode(c, unb64(b64)), map:map.sprite }; }catch(e){ Diag.add('juni-sfx not loaded: '+(e&&e.message||e)); } delete this.loading.sfx; })();
+    return this.loading.sfx;
   },
   async loadRec(pid, force){
     if (this.recLoaded[pid] && !force) return;
@@ -577,7 +585,9 @@ const Speaker = {
     return whole ? b.duration : dur;
   },
   // Play one sprite clip of the current voice right now (e.g. "Ready, set, go" before a listen set). Returns ms (0 if unavailable). (v2.0.6)
-  sayClip(id){ if (this.kind()!=='sprite' || !this.ctx) return 0; const buf=this.sprite[settings.voice], m=this.spriteMap[settings.voice]; if(!buf||!m||!m[id]) return 0; const sp=m[id]; this.playClip(settings.voice+':'+id, buf, Math.max(this.ctx.currentTime+0.05,0), sp[0], sp[1]); return (sp[1]||0)*1000; },
+  sayClip(id){ if (this.kind()!=='sprite' || !this.ctx) return 0;
+    if (settings.voice==='juni' && this.sfx && this.sfx.map[id]){ const sp=this.sfx.map[id]; this.playClip('sfx:'+id, this.sfx.buf, Math.max(this.ctx.currentTime+0.05,0), sp[0], sp[1]); return (sp[1]||0)*1000; }   // slower rsg from the sfx pack (v2.0.12)
+    const buf=this.sprite[settings.voice], m=this.spriteMap[settings.voice]; if(!buf||!m||!m[id]) return 0; const sp=m[id]; this.playClip(settings.voice+':'+id, buf, Math.max(this.ctx.currentTime+0.05,0), sp[0], sp[1]); return (sp[1]||0)*1000; },
   // Schedule one term at audio-clock time `when`; returns end time. Only when canSchedule().
   hasTimes(){ const m=this.spriteMap[settings.voice]; return !!(m && m.t2 && m.t9); },   // voice has "times N" clips -> multiplication can be spoken in-voice (not device)
   scheduleTerm(d, first, when, kind){
@@ -587,9 +597,20 @@ const Speaker = {
       for (const w of termTokens(d, first)){ const b=r[w]; if(!b) continue; t+=this.playClip('rec:'+this.activePid+':'+w, b, t)+0.06; }
     } else {
       const buf=this.sprite[settings.voice], m=this.spriteMap[settings.voice];
-      const a=Math.abs(d), pre = kind==='times' ? 't' : (first?'n':d<0?'m':(settings.sayPlus?'p':'n'));
-      const ids = kind==='times' ? ['t'+a] : (a<100 ? [pre+a] : [pre+Math.floor(a/100),'hundred'].concat(a%100?['n'+(a%100)]:[]));
-      for (const id of ids){ const sp=m[id]; if(!sp) continue; t+=this.playClip(settings.voice+':'+id, buf, t, sp[0], sp[1])+0.05; }
+      const a=Math.abs(d);
+      // The sign (plus/minus/times) is spoken as its OWN clip from the sfx pack, then a real pause, then the bare
+      // number — so the sign never runs into the number. (juni only; other voices keep the combined clip.) (v2.0.12)
+      const sign = kind==='times' ? 'times' : (first ? null : d<0 ? 'minus' : (settings.sayPlus ? 'plus' : null));
+      const useSfxSign = sign && settings.voice==='juni' && this.sfx && this.sfx.map[sign];
+      if (useSfxSign){
+        const sp=this.sfx.map[sign]; t+=this.playClip('sfx:'+sign, this.sfx.buf, t, sp[0], sp[1]) + 0.14;   // 0.14s breath between sign and number
+        const numIds = a<100 ? ['n'+a] : ['n'+Math.floor(a/100),'hundred'].concat(a%100?['n'+(a%100)]:[]);
+        for (const id of numIds){ const sp2=m[id]; if(!sp2) continue; t+=this.playClip(settings.voice+':'+id, buf, t, sp2[0], sp2[1])+0.05; }
+      } else {
+        const pre = kind==='times' ? 't' : (first?'n':d<0?'m':(settings.sayPlus?'p':'n'));
+        const ids = kind==='times' ? ['t'+a] : (a<100 ? [pre+a] : [pre+Math.floor(a/100),'hundred'].concat(a%100?['n'+(a%100)]:[]));
+        for (const id of ids){ const sp=m[id]; if(!sp) continue; t+=this.playClip(settings.voice+':'+id, buf, t, sp[0], sp[1])+0.05; }
+      }
     }
     return t;
   },
@@ -1105,7 +1126,7 @@ function driveGameKit(on, info){
   el.hidden = !on;
 }
 
-function goPlay(){ stopVoices(); Games.renderHub(); drivePlayKit(); toySky('#playSky'); const bp=$('#bixPlay'); toyBix(bp, 'happy', {size:84, keep:false, bubble:false});
+function goPlay(){ stopVoices(); stopDemo(); Games.renderHub(); drivePlayKit(); toySky('#playSky'); const bp=$('#bixPlay'); toyBix(bp, 'happy', {size:84, keep:false, bubble:false});
   // Juni leads the hub invite from the window; Bixi is the quiet, reacting sidekick (his joke moment still fires after her line).
   Fun.Mascot.quiet(bp); juniSayOn($('#playJuni'), $('#playSky'), 'j_play_pick', 'Pick a game! Every game gives you a sticker.');   // caption matches the recorded clip
   show('play'); setTimeout(()=>{ if ($('#play').classList.contains('active')) maybeBixiMoment(bp); }, 2600); }
@@ -1228,7 +1249,7 @@ function renderRoom(){
   driveRoomKit();            // overlay the kit; keeps #garden/#jar live via slots
   return n;
 }
-function goRoom(){ stopVoices();
+function goRoom(){ stopVoices(); stopDemo();
   renderRoom(); show('room');
   // Bixi shrinks to a quiet sidekick on the table; Juni leads the jar line from the window moon.
   const br=$('#bixRoom'); toyBix(br, 'happy', {size:84, bubble:false}); Fun.Mascot.quiet(br);
@@ -2749,6 +2770,10 @@ $('#exitDrill').addEventListener('click', ()=>{ stopVoices(); endDrill(); LT=nul
 
 /* ---- show me: the bead moves for each number, on the Workshop soroban ---- */
 let showAb=null, showToken=0, demoToken=0, demoing=false;
+// Cancel any in-progress "show me" demo and silence its narration (Speaker sprite clips) when the child leaves the
+// screen mid-demo. stopVoices() only cuts Classroom/Bixi voices, not the Speaker, so leaving via home/play/room used
+// to let Juni keep talking off-screen. Call this from every leave path.
+function stopDemo(){ demoToken++; showToken++; demoing=false; try{ Speaker.stop(); }catch(e){} try{ const at=$('#answerTool'); if (at) at.classList.remove('demo'); }catch(e){} }
 // Escape only &, <, > (apostrophes/quotes are safe inside element text), THEN bold digits.
 // NB: must not esc() apostrophes first — that makes &#39;, whose "39" the digit-bolder below would wrap in <b>,
 // shattering the entity so it shows as literal "&#39;" on screen (the "#39" bug). v2.0.5
@@ -2787,7 +2812,7 @@ const JuniNarr = {
       const v = settings.voice, buf = Speaker.sprite[v], m = Speaker.spriteMap[v]; if (!buf || !m) return 0;
       let t = Math.max(Speaker.ctx.currentTime + 0.06, 0); const start = t;
       for (const tok of toks){ const id = (typeof tok==='string') ? tok : ('n'+tok.n); const sp = m[id]; if (!sp) continue;
-        t += Speaker.playClip(v+':'+id, buf, t, sp[0], sp[1]) + 0.08; }
+        t += Speaker.playClip(v+':'+id, buf, t, sp[0], sp[1]) + 0.18; }   // v2.0.12: wider breath between the stitched show-me words (less run-together / machine-gun)
       return Math.round((t - start) * 1000);
     }catch(e){ return 0; }
   },
@@ -2826,7 +2851,7 @@ async function showMe(p){
     if (my===showToken) $('#showmeProb').innerHTML=probHtml(-1)+' <i>=</i> '+p.answer; };
   $('#showmeReplay').onclick=run;
   juniSayOn(null, $('#showmeBix'), 'j_showme', 'Watch the beads move.', 0);   // Juni: reuse j_showme
-  await new Promise(res=>{ $('#showmeClose').onclick=()=>{ showToken++; $('#showme').classList.remove('active'); res(); }; run(); });
+  await new Promise(res=>{ $('#showmeClose').onclick=()=>{ showToken++; try{ Speaker.stop(); }catch(e){} $('#showme').classList.remove('active'); res(); }; run(); });
   SetClock.resume();
 }
 
@@ -3526,7 +3551,7 @@ window.App = {
   goRoom, startMode, openPractice, renderHome: ()=>renderHome(),
   quietNow: ()=> $('#drill').classList.contains('active') && mode==='listen' && (locked || dictateToken>0 && $('#listenMsg').textContent!=='Your answer?'),
   nodes: ()=>NODES, nodeTitle: id=>(C.BY_ID[id]||{}).title||id,
-  goHome(){ renderHome.introDone=false; renderHome(); show('home'); },
+  goHome(){ stopVoices(); stopDemo(); renderHome.introDone=false; renderHome(); show('home'); },
   // Apply the first-time setup (or a repeated level check): name, current skill, and what counts as learned.
   applySetup({name, current, how, mastered=[]}){
     if (name) settings.name=name;
@@ -3577,7 +3602,7 @@ window.__drillAnswer = async(v)=>{ setEntry(String(v)); await submit(); };   // 
 // Test hook: Bixi's snack bar — live state plus the goal and streak, for the energy-bar suite.
 window.__energy = ()=>{ const el=document.querySelector('#drillEnergy'), s=feedState(); return { n:s.n, full:!!s.full, goal:FEED_GOAL, streak:feedStreak, width: el?el.querySelector('.tp-en-fill').style.width:null, vis: el?getComputedStyle(el).visibility:null }; };
 window.__setFeedDay = d=>{ feedState(); Fun.data.feed.day=d; Fun.save(); };   // test hook: age the snack bar to another day
-const APP_VERSION='2.0.11';
+const APP_VERSION='2.0.12';
 { const _v=document.getElementById('ver'); if (_v) _v.textContent='v'+APP_VERSION; }   // show the real version on Home so updates are visible at a glance
 // Bixi's reserved speech card (home/play/room): give each his face once; his lines render here instead of a bubble that floats over Juni.
 ['bixHomeCard','bixPlayCard','bixRoomCard'].forEach(id=>{ const c=document.getElementById(id), f=c&&c.querySelector('.bix-card-face'); if (f && !f.firstChild){ try{ f.innerHTML=bixArt('happy',34); }catch(e){} } });
