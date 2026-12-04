@@ -448,6 +448,11 @@ const Speaker = {
   recPids(){ const v=settings.voice||''; if (v==='rec:turns') return profiles().map(p=>p.id); return v.startsWith('rec:') ? [v.slice(4)] : []; },
   isComplete(pid){ const r=this.recs[pid]; return !!r && RECORD_WORDS.every(w=>r[w]); },
   ensureCtx(){ if (!this.ctx || this.ctx.state==='closed') this.ctx = this.makeCtx(); return this.ctx; },
+  // v2.0.18: ALL spoken clips (dictation numbers + demo narration) play through one gain "bus". stop() disconnects it,
+  // which instantly silences everything already scheduled on the audio clock — even clips a per-source s.stop() misses
+  // on real iOS. The next clip lazily builds a fresh bus, so new audio is unaffected. This is what actually kills the
+  // "two voices talking over each other" overlap (Show me over the auto-dictation, demo over demo) at the root.
+  voiceBus(){ const c=this.ctx; if (!c) return null; if (!this._bus || this._busCtx!==c){ try{ this._bus=c.createGain(); this._bus.connect(c.destination); this._busCtx=c; }catch(e){ this._bus=null; } } return this._bus; },
   makeCtx(){
     const c = new (window.AudioContext||window.webkitAudioContext)();
     // iOS drops the context to 'suspended' (app backgrounded) or 'interrupted' (a call / Control Center / another app
@@ -518,7 +523,7 @@ const Speaker = {
   async prepare(){ // load whatever the current voice needs
     const k=this.kind();
     if (k==='rec'){ for (const pid of this.recPids()) await this.loadRec(pid); return this.loadExtra(); }
-    if (k==='sprite'){ await this.loadSprite(settings.voice); if (settings.voice==='juni') await this.loadSfx(); return this.loadExtra(); }   // v2.0.17: AWAIT the sfx pack so the slower rsg + sign clips are ready before first use (fire-and-forget fell back to the old fast rsg)
+    if (k==='sprite'){ await this.loadSprite(settings.voice); if (settings.voice==='juni') await this.loadSfx(); return this.loadExtra(); }   // v2.0.18: AWAIT the sfx pack so the slower rsg + sign clips are ready before first use (fire-and-forget fell back to the old fast rsg)
   },
   // One voice file: audio/voice-<key>.js calls window.__VOICE_LOADED(key, {sprite}, mp3 base64).
   voiceFile(key, ms){ return new Promise((res,rej)=>{ const prev=window.__VOICE_LOADED; window.__VOICE_LOADED=(k,m,b)=>{ if(k===key) res({map:m,b64:b}); else if (prev) prev(k,m,b); }; const s=document.createElement('script'); s.src='audio/voice-'+key+'.js'; s.onerror=()=>rej(new Error('no voice file')); document.head.appendChild(s); setTimeout(()=>rej(new Error('timeout')),ms); }); },
@@ -529,7 +534,7 @@ const Speaker = {
     return this.loading.extra;
   },
   // Juni's small sfx pack: a slower "Ready, set, go" + standalone "plus"/"minus"/"times" so a sign plays as its own
-  // clip with a real pause before the number (kept apart from the big number sprite, which is never rebuilt). (v2.0.17)
+  // clip with a real pause before the number (kept apart from the big number sprite, which is never rebuilt). (v2.0.18)
   async loadSfx(){
     if (this.sfx) return; if (this.loading.sfx) return this.loading.sfx;
     this.loading.sfx=(async()=>{ try{ const c=this.ensureCtx(); const {map,b64}=await this.voiceFile('juni-sfx', 15000); this.sfxB64=b64; this.sfx={ buf:await decode(c, unb64(b64)), map:map.sprite }; }catch(e){ Diag.add('juni-sfx not loaded: '+(e&&e.message||e)); } delete this.loading.sfx; })();
@@ -584,12 +589,12 @@ const Speaker = {
       if (!b){ const sr=buf.sampleRate, a=whole?0:Math.round(off*sr), n=whole?buf.length:Math.round(dur*sr), y=stretchSamples(buf.getChannelData(0).subarray(a, a+n), sr, rate); b=c.createBuffer(1, y.length, sr); b.getChannelData(0).set(y); this.fitted[key]=b; }
       whole=true;
     }
-    const s=c.createBufferSource(); s.buffer=b; s.connect(c.destination); if (whole) s.start(t); else s.start(t, off, dur); this.playing.push(s);
+    const s=c.createBufferSource(); s.buffer=b; s.connect(this.voiceBus()||c.destination); if (whole) s.start(t); else s.start(t, off, dur); this.playing.push(s);
     return whole ? b.duration : dur;
   },
   // Play one sprite clip of the current voice right now (e.g. "Ready, set, go" before a listen set). Returns ms (0 if unavailable). (v2.0.6)
   sayClip(id){ if (this.kind()!=='sprite' || !this.ctx) return 0;
-    if (settings.voice==='juni' && this.sfx && this.sfx.map[id]){ const sp=this.sfx.map[id]; this.playClip('sfx:'+id, this.sfx.buf, Math.max(this.ctx.currentTime+0.05,0), sp[0], sp[1]); return (sp[1]||0)*1000; }   // slower rsg from the sfx pack (v2.0.17)
+    if (settings.voice==='juni' && this.sfx && this.sfx.map[id]){ const sp=this.sfx.map[id]; this.playClip('sfx:'+id, this.sfx.buf, Math.max(this.ctx.currentTime+0.05,0), sp[0], sp[1]); return (sp[1]||0)*1000; }   // slower rsg from the sfx pack (v2.0.18)
     const buf=this.sprite[settings.voice], m=this.spriteMap[settings.voice]; if(!buf||!m||!m[id]) return 0; const sp=m[id]; this.playClip(settings.voice+':'+id, buf, Math.max(this.ctx.currentTime+0.05,0), sp[0], sp[1]); return (sp[1]||0)*1000; },
   // Schedule one term at audio-clock time `when`; returns end time. Only when canSchedule().
   hasTimes(){ const m=this.spriteMap[settings.voice]; return !!(m && m.t2 && m.t9); },   // voice has "times N" clips -> multiplication can be spoken in-voice (not device)
@@ -602,7 +607,7 @@ const Speaker = {
       const buf=this.sprite[settings.voice], m=this.spriteMap[settings.voice];
       const a=Math.abs(d);
       // The sign (plus/minus/times) is spoken as its OWN clip from the sfx pack, then a real pause, then the bare
-      // number — so the sign never runs into the number. (juni only; other voices keep the combined clip.) (v2.0.17)
+      // number — so the sign never runs into the number. (juni only; other voices keep the combined clip.) (v2.0.18)
       const sign = kind==='times' ? 'times' : (first ? null : d<0 ? 'minus' : (settings.sayPlus ? 'plus' : null));
       const useSfxSign = sign && settings.voice==='juni' && this.sfx && this.sfx.map[sign];
       if (useSfxSign){
@@ -629,8 +634,8 @@ const Speaker = {
   },
   schedulePhrase(word, when){ // feedback words ('yes', 'not quite') for clip voices
     const c=this.ctx; const t=Math.max(when||0,c.currentTime+0.02);
-    if (this.kind()==='rec'){ const b=(this.recs[this.activePid]||{})[word]; if (b){ const s=c.createBufferSource(); s.buffer=b; s.connect(c.destination); s.start(t); this.playing.push(s); return t+b.duration; } return t; }
-    const m=this.spriteMap[settings.voice], id=word==='yes'?'yes':'notquite'; if (m&&m[id]){ const s=c.createBufferSource(); s.buffer=this.sprite[settings.voice]; s.connect(c.destination); s.start(t, m[id][0], m[id][1]); this.playing.push(s); return t+m[id][1]; }
+    if (this.kind()==='rec'){ const b=(this.recs[this.activePid]||{})[word]; if (b){ const s=c.createBufferSource(); s.buffer=b; s.connect(this.voiceBus()||c.destination); s.start(t); this.playing.push(s); return t+b.duration; } return t; }
+    const m=this.spriteMap[settings.voice], id=word==='yes'?'yes':'notquite'; if (m&&m[id]){ const s=c.createBufferSource(); s.buffer=this.sprite[settings.voice]; s.connect(this.voiceBus()||c.destination); s.start(t, m[id][0], m[id][1]); this.playing.push(s); return t+m[id][1]; }
     return t;
   },
   deviceVoice(){
@@ -659,7 +664,9 @@ const Speaker = {
     }
     return this.sayDevice(word ? (word==='yes'?'Yes!':'Not quite') : termText(text, true));
   },
-  stop(){ for (const s of this.playing){ try{ s.stop(); }catch(e){} } this.playing=[]; if ('speechSynthesis' in window && this.lastUtt && speechSynthesis.speaking){ speechSynthesis.cancel(); this.lastUtt=null; } }
+  stop(){ for (const s of this.playing){ try{ s.stop(); }catch(e){} } this.playing=[];
+    try{ if (this._bus){ this._bus.disconnect(); this._bus=null; this._busCtx=null; } }catch(e){}   // v2.0.18: hard-mute anything still scheduled on the clock (even clips s.stop() missed); next clip builds a fresh bus
+    if ('speechSynthesis' in window && this.lastUtt && speechSynthesis.speaking){ speechSynthesis.cancel(); this.lastUtt=null; } }
 };
 function recCount(pid){ const r=Speaker.recs[pid]; return r ? RECORD_WORDS.filter(w=>r[w]).length : 0; }
 function fillVoiceSelect(){
@@ -2319,7 +2326,7 @@ function presentProblem(){
     else JB.say((idx%2) ? 'Work it out — you\'ve got this.' : 'Solve it, then tell me the answer.', (idx%2)?'j_prompt_solve2':'j_prompt_solve1', 2200);
   }
   if (mode==='visual') fitTiles();   // after the bubble and "Show me" are in place
-  if (mode==='listen'){ if (reviewing) startListen(p); else if (!listenArmed) armListen(p); else dictate(p); }   // v2.0.17: fix pass auto-starts (Juni's intro, then "ready set go", then the numbers) — no "Ready" tap; first pass still arms once for the iOS gesture
+  if (mode==='listen'){ if (reviewing) startListen(p); else if (!listenArmed) armListen(p); else dictate(p); }   // v2.0.18: fix pass auto-starts (Juni's intro, then "ready set go", then the numbers) — no "Ready" tap; first pass still arms once for the iOS gesture
   else if (mode==='flash') armFlash(p);
   renderEnergy();                      // keep Bixi's snack bar showing today's progress
 }
@@ -2333,7 +2340,7 @@ function armListen(p){ // show a "Ready" button; the tap that presses it starts 
     dictate(p); };
   // Speed is saved per child and used right away — no speed panel each time; the gear (shown during the drill) opens it to adjust.
 }
-// Fix pass (v2.0.17): no "Ready" gate — auto-start the numbers. But first let Juni finish her spoken intro ("let's polish
+// Fix pass (v2.0.18): no "Ready" gate — auto-start the numbers. But first let Juni finish her spoken intro ("let's polish
 // these" / "this one was tricky"), THEN play "Ready, set, go" and read the numbers, so they never talk over her (that
 // overlap was the original fix-pass complaint). The set already unlocked audio, so no fresh tap is needed on iOS; if the
 // audio clock happens to be asleep and iOS won't wake it without a finger, fall back to the Ready tap rather than read into silence.
@@ -2388,6 +2395,10 @@ async function speakTerms(p, alive, pulse){
   return alive();
 }
 async function dictate(p){
+  // v2.0.18: never read the numbers while Juni's worked demo is up — the demo owns the voice until it closes. Guards the
+  // race where startListen/auto-start calls dictate() in the same tick that Show me takes over (both would otherwise
+  // schedule onto fresh buses and talk over each other).
+  if (demoing || (($('#showme')||{}).classList && $('#showme').classList.contains('active'))) return;
   Fun.BixVoice.stop();
   // v4.48: the pad / beads go LIVE the instant dictation starts — the child keys or beads along while listening (they
   // used to stay dimmed until the whole number had been read). "Say it again" and marking the answer are unchanged.
@@ -2599,7 +2610,7 @@ async function submit(){
   const val=Tool.value(); const p=problems[idx];
   if (val===null){ shake(); return; }
   if (Tool.kind==='beads' && !Tool.ab.moves().length && val===0){ JB.say('Move the beads first, then tap Check.', null, 2200); shake(); return; }
-  if (mode==='listen'){ dictateToken++; Speaker.stop(); }   // v2.0.17: the instant they answer, cut any still-scheduled spoken numbers so the old problem never bleeds into the next
+  if (mode==='listen'){ dictateToken++; Speaker.stop(); }   // v2.0.18: the instant they answer, cut any still-scheduled spoken numbers so the old problem never bleeds into the next
   locked=true; submitting=true; const fb=$('#feedback');
   if (LT){   // level test: no right/wrong on the screen, just on to the next one
     LT.answers[idx]={value:val, atMs:Date.now()-LT.start}; results[idx]=val===p.answer; Sfx.pop(); fb.textContent='Got it.';
@@ -2718,7 +2729,7 @@ async function finish(){
     const toFix = problems.map((p,i)=>results[i]===false && !p._fixed ? i : -1).filter(i=>i>=0);
     if (!reviewing && toFix.length){
       const one = toFix.length===1;
-      const fix = await TOY.confirm('Fix your tricky ones?', `You missed ${toFix.length}. Want to try ${one?'it':'them'} again? Juni will show you how on each one.`, { ok: `Fix ${toFix.length}`, cancel: 'All done' });   // v2.0.17: the "Show me" button is on the problem screen, not this dialog — copy no longer points at a button that isn't here
+      const fix = await TOY.confirm('Fix your tricky ones?', `You missed ${toFix.length}. Want to try ${one?'it':'them'} again? Juni will show you how on each one.`, { ok: `Fix ${toFix.length}`, cancel: 'All done' });   // v2.0.18: the "Show me" button is on the problem screen, not this dialog — copy no longer points at a button that isn't here
       if (fix){ reviewQueue = toFix; reviewing = true; idx = reviewQueue[0]; t0 = Date.now(); setStages(); toySky('#drillSky'); show('drill'); presentProblem(); JB.say(one?POLISH_LINE.fix_one:POLISH_LINE.fix_start, one?'j_fix_one':'j_fix_start', 2200); return; }
     }
     endDrill(); Practice.setDone(); return;
@@ -2775,7 +2786,7 @@ $('#fixBtn').addEventListener('click', ()=>{
   presentProblem();            // same mode as the drill: Listen re-reads the problem, Look shows it, Flash re-flashes it
   { const one = reviewQueue.length===1; JB.say(POLISH_LINE[one?'fix_one':'fix_start'], one?'j_fix_one':'j_fix_start', 2200); }   // Juni leads the polish pass
 });
-$('#showMeBtn').addEventListener('click', async()=>{ if(demoing) return; locked=true; await showMe(problems[idx]); locked=false; if (Tool.kind==='beads' && $('#drill').classList.contains('active')){ Tool.reset(); markTiles(); JB.setBase('Your turn! Move the beads, then tap Check.'); } });   // v2.0.17: Show me must work even while the listen problem is armed (locked) — showMe() cancels any in-flight dictation itself, so `locked` here only ever dead-ended the button
+$('#showMeBtn').addEventListener('click', async()=>{ if(demoing) return; locked=true; await showMe(problems[idx]); locked=false; if (Tool.kind==='beads' && $('#drill').classList.contains('active')){ Tool.reset(); markTiles(); JB.setBase('Your turn! Move the beads, then tap Check.'); } });   // v2.0.18: Show me must work even while the listen problem is armed (locked) — showMe() cancels any in-flight dictation itself, so `locked` here only ever dead-ended the button
 $('#againBtn').addEventListener('click', ()=>startDrill(mode, drillNode));
 $('#homeBtn').addEventListener('click', ()=>{ stopVoices(); pendingTest=null; Practice.stop(); renderHome(); show('home'); });
 $('#testBtn').addEventListener('click', ()=>{ const id=pendingTest; pendingTest=null; startLevelTest(id); });
@@ -2830,11 +2841,11 @@ const JuniNarr = {
       if (typeof Speaker==='undefined' || !Speaker || !Speaker.gestured || Speaker.kind()!=='sprite' || !Speaker.ctx) return 0;
       const v = settings.voice, buf = Speaker.sprite[v], m = Speaker.spriteMap[v]; if (!buf || !m) return 0;
       let t = Math.max(Speaker.ctx.currentTime + 0.06, 0); const start = t;
-      // expand each token to its clip id(s): a number >=100 becomes n{hundreds}+hundred+n{rest} (v2.0.17) so totals/answers
+      // expand each token to its clip id(s): a number >=100 becomes n{hundreds}+hundred+n{rest} (v2.0.18) so totals/answers
       // over 99 are actually spoken instead of silently skipped (was teaching the wrong/absent number in the demo).
       const ids = []; for (const tok of toks){ if (typeof tok==='string') ids.push(tok); else numSprIds(tok.n).forEach(x=>ids.push(x)); }
       for (const id of ids){ const sp = m[id]; if (!sp) continue;
-        t += Speaker.playClip(v+':'+id, buf, t, sp[0], sp[1]) + 0.18; }   // v2.0.17: wider breath between the stitched show-me words (less run-together / machine-gun)
+        t += Speaker.playClip(v+':'+id, buf, t, sp[0], sp[1]) + 0.18; }   // v2.0.18: wider breath between the stitched show-me words (less run-together / machine-gun)
       return Math.round((t - start) * 1000);
     }catch(e){ return 0; }
   },
@@ -2861,15 +2872,15 @@ async function playSolution(ab, p, isLive, onText, onTerm){
   if (isLive()) onText(`The answer is <b>${p.answer}</b>.`);
 }
 async function showMe(p){
-  dictateToken++; try{ Speaker.stop(); }catch(e){} try{ stopVoices(); }catch(e){}   // v2.0.17 CRITICAL: cut any still-scheduled listen numbers AND Juni/Bixi voices so the demo narration never overlaps them (was teaching wrong numbers)
+  dictateToken++; try{ Speaker.stop(); }catch(e){} try{ stopVoices(); }catch(e){}   // v2.0.18 CRITICAL: cut any still-scheduled listen numbers AND Juni/Bixi voices so the demo narration never overlaps them (was teaching wrong numbers)
   if (Tool.kind==='beads' && Tool.ab && $('#drill').classList.contains('active')) return showMeHere(p);   // delegate; it pauses the set clock itself
   SetClock.pause();   // a worked demo is not solving time — hold the silent stopwatch while it plays
   $('#showme').classList.add('active');
   const rods=Tool.rodsForSet();
   if (!showAb || showAb.rods()!==rods){ if (showAb) showAb.destroy(); showAb=AbacusInput.create($('#showmeAbacus'), {rods, showReadout:false, scale:1.75, readOnly:true}); }
-  $('#showmeBix').innerHTML='<ab-juni pose="point" size="110" idle></ab-juni>';   // v2.0.17: the new Juni character leads the demo (was the old TOY.moon art)
+  $('#showmeBix').innerHTML='<ab-juni pose="point" size="110" idle></ab-juni>';   // v2.0.18: the new Juni character leads the demo (was the old TOY.moon art)
   const probHtml=(k)=>p.op==='mul' ? `${p.terms[0]} <i>×</i> ${p.terms[1]}` : p.terms.map((t,i)=>`<span class="${i===k?'cur':''}">${i===0?t:(t<0?'<i class="minus">−</i>'+(-t):'<i class="plus">+</i>'+t)}</span>`).join('');
-  const run = async()=>{ const my=++showToken; try{ Speaker.stop(); }catch(e){} $('#showmeProb').innerHTML=probHtml(-1);   // v2.0.17: cut any prior demo audio before replaying (no overlap on "Again")
+  const run = async()=>{ const my=++showToken; try{ Speaker.stop(); }catch(e){} $('#showmeProb').innerHTML=probHtml(-1);   // v2.0.18: cut any prior demo audio before replaying (no overlap on "Again")
     await playSolution(showAb, p, ()=>my===showToken, h=>{ $('#showmeText').innerHTML=h; }, k=>{ $('#showmeProb').innerHTML=probHtml(k); });
     if (my===showToken) $('#showmeProb').innerHTML=probHtml(-1)+' <i>=</i> '+p.answer; };
   $('#showmeReplay').onclick=run;
@@ -3625,7 +3636,7 @@ window.__drillAnswer = async(v)=>{ setEntry(String(v)); await submit(); };   // 
 // Test hook: Bixi's snack bar — live state plus the goal and streak, for the energy-bar suite.
 window.__energy = ()=>{ const el=document.querySelector('#drillEnergy'), s=feedState(); return { n:s.n, full:!!s.full, goal:FEED_GOAL, streak:feedStreak, width: el?el.querySelector('.tp-en-fill').style.width:null, vis: el?getComputedStyle(el).visibility:null }; };
 window.__setFeedDay = d=>{ feedState(); Fun.data.feed.day=d; Fun.save(); };   // test hook: age the snack bar to another day
-const APP_VERSION='2.0.17';
+const APP_VERSION='2.0.18';
 { const _v=document.getElementById('ver'); if (_v) _v.textContent='v'+APP_VERSION; }   // show the real version on Home so updates are visible at a glance
 // Bixi's reserved speech card (home/play/room): give each his face once; his lines render here instead of a bubble that floats over Juni.
 ['bixHomeCard','bixPlayCard','bixRoomCard'].forEach(id=>{ const c=document.getElementById(id), f=c&&c.querySelector('.bix-card-face'); if (f && !f.firstChild){ try{ f.innerHTML=bixArt('happy',34); }catch(e){} } });
@@ -3643,7 +3654,7 @@ document.addEventListener('visibilitychange', ()=>{
   // A hidden tab is not solving time: hold the silent set clock so a gap between sittings never counts.
   if (document.hidden){
     SetClock.pause();
-    // v2.0.17: leaving the screen (minimize / app to background / tab switch) cuts ALL spoken audio — the listening
+    // v2.0.18: leaving the screen (minimize / app to background / tab switch) cuts ALL spoken audio — the listening
     // numbers, any show-me demo, and character voices — so nothing keeps talking off-screen. The sequence is dead;
     // the child re-taps (Ready / say-it-again) on return. (Context still revives below so future audio works.)
     try{ dictateToken++; demoToken++; showToken++; demoing=false; Speaker.stop(); }catch(e){}
