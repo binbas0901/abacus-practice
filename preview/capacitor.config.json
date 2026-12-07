@@ -1,6 +1,6 @@
 {
   "appId": "com.bixabacus.app",
-  "appName": "Bix Abacus",
+  "appName": "Juni Abacus",
   "webDir": "cap-www",
   "ios": {
     "contentInset": "always"
