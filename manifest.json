@@ -1,6 +1,6 @@
 {
-  "name": "Abacus Practice",
-  "short_name": "Abacus",
+  "name": "Juni Abacus",
+  "short_name": "Juni Abacus",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
