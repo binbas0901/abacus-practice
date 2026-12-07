@@ -9,6 +9,9 @@ cd "$(dirname "$0")"
 
 echo "==> Getting today's code (practice-redesign)…"
 git checkout practice-redesign
+# npm/Capacitor can normalize package.json and the lockfile locally, which would block the
+# fast-forward pull. These are regenerated from the repo, so drop any stray local edits first.
+git checkout -- package.json package-lock.json 2>/dev/null || true
 git pull --ff-only origin practice-redesign
 
 # Build tools (fast when already installed; only runs the first time)
