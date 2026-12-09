@@ -2851,7 +2851,15 @@ const JuniNarr = {
       return Math.round((t - start) * 1000);
     }catch(e){ return 0; }
   },
-  speak(step){ return this.speakTokens(this.tokens(step)); }
+  speak(step){ return this.speakTokens(this.tokens(step)); },
+  // v2.1.0: the whole natural sentence for a step (already written on the curriculum as `say`), for the device/Apple
+  // voice to read in one go — no clip-stitching. Drops the restated running total ("We have 12.") we no longer speak,
+  // and says "times" rather than the × symbol so multiplication reads correctly.
+  sentence(step){
+    if (!step || step.say==null) return '';
+    let t = String(step.say).replace(/^\s*We have [\d,]+\.\s*/i, '').replace(/×/g,' times ').replace(/\s+/g,' ').trim();
+    return t ? t.charAt(0).toUpperCase()+t.slice(1) : '';
+  }
 };
 // Animate a solution on an AbacusInput: set the first number, then each bead move from Curriculum.explain.
 async function playSolution(ab, p, isLive, onText, onTerm){
@@ -2866,17 +2874,27 @@ async function playSolution(ab, p, isLive, onText, onTerm){
   // voice + beads land together; then hold until the voice finishes. narrMs is 0 when the voice is off -> old timing.
   const run=async(steps)=>{ for (const s of steps){ if(!isLive()) return; if (/^end\./.test(s.k||'')) continue;   // v2.0.23: skip the per-term "now it shows X" beat entirely (no voice, no caption, no dead pause) — the running total is no longer restated mid-solve
       onText(stepHtml(s));
-      const narrMs=JuniNarr.speak(s); let v=ab.value(); const moves=s.do.length;
-      // spread the bead moves across Juni's spoken line (so a bead moves roughly as she names it); no voice -> old 420ms
-      const per = moves ? (narrMs ? Math.max(380, Math.min(1600, Math.round(narrMs/(moves+1)))) : 420) : 0;
-      for (const m of s.do){ if(!isLive()) return; v+=m.delta*Math.pow(10,m.rod); ab.setValue(Math.max(0,v)); if (ab===Tool.ab) Tool.readout(); await sleep(per); }
-      await sleep(Math.max(moves?500:1100, (narrMs||0) - moves*per + 220)); } };
-  if (p.op==='mul'){ onTerm(1); await run(C.explainMul ? C.explainMul(p.terms[0], p.terms[1]) : []); if (isLive() && ab.value()!==p.answer){ ab.setValue(p.answer); if (ab===Tool.ab) Tool.readout(); } if (isLive()){ onText(`${p.terms[0]} × ${p.terms[1]} = <b>${p.answer}</b>.`); const na=JuniNarr.speakTokens(['now_shows', {n:p.answer}]); await sleep(Math.max(700,(na||0)+220)); } return; }
+      let v=ab.value(); const moves=s.do.length;
+      if (Speaker.kind()==='device'){
+        // v2.1.0: Apple voice reads the whole sentence; pace beads across an estimate, then wait for the real line to end.
+        const sentence=JuniNarr.sentence(s); const speaking = sentence ? Speaker.sayDevice(sentence) : Promise.resolve('');
+        const est = Math.max(900, 450 + sentence.length*52);
+        const per = moves ? Math.max(360, Math.min(1500, Math.round(est/(moves+1)))) : 0;
+        for (const m of s.do){ if(!isLive()){ try{Speaker.stop();}catch(e){} return; } v+=m.delta*Math.pow(10,m.rod); ab.setValue(Math.max(0,v)); if (ab===Tool.ab) Tool.readout(); await sleep(per); }
+        await speaking; if(!isLive()) return; await sleep(moves?240:380);
+      } else {
+        const narrMs=JuniNarr.speak(s);
+        // spread the bead moves across Juni's spoken line (so a bead moves roughly as she names it); no voice -> old 420ms
+        const per = moves ? (narrMs ? Math.max(380, Math.min(1600, Math.round(narrMs/(moves+1)))) : 420) : 0;
+        for (const m of s.do){ if(!isLive()) return; v+=m.delta*Math.pow(10,m.rod); ab.setValue(Math.max(0,v)); if (ab===Tool.ab) Tool.readout(); await sleep(per); }
+        await sleep(Math.max(moves?500:1100, (narrMs||0) - moves*per + 220));
+      } } };
+  if (p.op==='mul'){ onTerm(1); await run(C.explainMul ? C.explainMul(p.terms[0], p.terms[1]) : []); if (isLive() && ab.value()!==p.answer){ ab.setValue(p.answer); if (ab===Tool.ab) Tool.readout(); } if (isLive()){ onText(`${p.terms[0]} × ${p.terms[1]} = <b>${p.answer}</b>.`); if (Speaker.kind()==='device'){ await Speaker.sayDevice(`${p.terms[0]} times ${p.terms[1]} is ${p.answer}.`); } else { const na=JuniNarr.speakTokens(['now_shows', {n:p.answer}]); await sleep(Math.max(700,(na||0)+220)); } } return; }
   for (let i=0;i<p.terms.length;i++){ const d=p.terms[i]; if(!isLive()) return; onTerm(i);
-    if (i===0){ onText(`Start with <b>${d}</b>.`); ab.setValue(d); if (ab===Tool.ab) Tool.readout(); total=d; const nm=JuniNarr.speakTokens([{n:d}]); await sleep(Math.max(900, (nm||0)+220)); continue; }
+    if (i===0){ onText(`Start with <b>${d}</b>.`); ab.setValue(d); if (ab===Tool.ab) Tool.readout(); total=d; if (Speaker.kind()==='device'){ await Speaker.sayDevice(`Start with ${d}.`); if(!isLive()) return; } else { const nm=JuniNarr.speakTokens([{n:d}]); await sleep(Math.max(900, (nm||0)+220)); } continue; }
     await run(C.explain(total,d));
     total+=d; }
-  if (isLive()){ onText(`The answer is <b>${p.answer}</b>.`); const na=JuniNarr.speakTokens(['now_shows', {n:p.answer}]); await sleep(Math.max(700,(na||0)+220)); }   // v2.0.23: say the final answer once (intermediate totals are no longer spoken)
+  if (isLive()){ onText(`The answer is <b>${p.answer}</b>.`); if (Speaker.kind()==='device'){ await Speaker.sayDevice(`The answer is ${p.answer}.`); } else { const na=JuniNarr.speakTokens(['now_shows', {n:p.answer}]); await sleep(Math.max(700,(na||0)+220)); } }   // v2.0.23: say the final answer once (intermediate totals are no longer spoken)
 }
 async function showMe(p){
   dictateToken++; try{ Speaker.stop(); }catch(e){} try{ stopVoices(); }catch(e){}   // v2.0.23 CRITICAL: cut any still-scheduled listen numbers AND Juni/Bixi voices so the demo narration never overlaps them (was teaching wrong numbers)
