@@ -79,6 +79,7 @@
       if (!id || !this.enabled()) return;
       const a = App(); if (!a || (a.quietNow && a.quietNow())) return;        // never over a sum being read
       if (!a.Speaker.gestured) return;                                        // no sound before the first tap (iPad rule)
+      if (a.Speaker.kind() === 'device') { const txt = (lineInfo(id) || {}).text || this.text[id] || ''; return txt ? this.deviceSay(char, txt, figure) : undefined; }   // v2.1.0: direct callers (juniNarrate/narrateStep/replay) use the device voice too
       let ctx = a.Speaker.ensureCtx(); this.queued++; const my = ++this.seq;
       // After a background trip iOS can leave the context 'suspended' or (post call/app-switch) 'interrupted'; revive()
       // resumes it or, when it's dead, rebuilds it. Re-fetch the live context after, since a rebuild swaps Speaker.ctx.
@@ -98,6 +99,26 @@
       if (this.src !== s) return false;
       this.src = null; if (mouth) mouth.classList.remove('talking');
       return this.seq === mine;
+    },
+    // Device/Apple-voice path (v2.1.0): speak the line's TEXT through the system voice instead of a recorded clip, so the
+    // whole app can be one natural voice. Keeps busy() truthy (number dictation waits on CL().Voice.busy()), runs the
+    // mouth animation, and lets stop() cancel it — the marker src's stop() calls speechSynthesis.cancel(). Juni and Bixi
+    // stay distinct via pitch. No audio pack needed: the text comes from the static manifest/lessons registry.
+    async deviceSay(char, text, figure) {
+      const a = App(); if (!a || !text || !this.enabled()) return false;
+      if (a.quietNow && a.quietNow()) return false;                            // never over a sum being read
+      if (!a.Speaker || !a.Speaker.gestured) return false;                     // no sound before the first tap (iPad rule)
+      this.stop(); try { if (root.Fun && root.Fun.BixVoice) root.Fun.BixVoice.stop(); } catch (e) {}   // one voice at a time
+      const my = ++this.seq;
+      this.src = { device: true, stop() { try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {} } };   // busy() stays true; stop() cancels the utterance
+      const fig = figure && (figure.classList && figure.classList.contains('bix') ? figure : figure.querySelector && figure.querySelector('.bix'));
+      const mouth = fig || (figure && figure.classList && figure.classList.contains('toy-moon') ? figure : figure && figure.querySelector && figure.querySelector('.toy-moon'));
+      if (mouth) { mouth.classList.add('talking'); this.talkingEl = mouth; }
+      const vopts = char === 'bixi' ? { pitch: 1.35, rateMul: 1.06 } : { pitch: 1.0 };   // Bixi: lighter/livelier classmate; Juni: calm teacher
+      try { await a.Speaker.sayDevice(text, vopts); } catch (e) {}
+      if (this.src && this.src.device && my === this.seq) this.src = null;
+      if (mouth && this.talkingEl === mouth) { mouth.classList.remove('talking'); this.talkingEl = null; }
+      return my === this.seq;
     },
   };
 
@@ -127,6 +148,7 @@
     if (opts.bubble) { showBubble(opts.bubble, text, who, opts.ms || 0); if (opts.bubble.__replay) opts.bubble.__replay(key, who, opts.figure); }
     // A failed/rejected clip must never surface as an uncaught rejection to a fire-and-forget caller (the bubble is
     // already shown; the voice just stays silent). Hang protection for awaited beats lives in the callers (e.g. onboarding beat()).
+    if (App() && App().Speaker && App().Speaker.kind() === 'device' && text) return Promise.resolve(Voice.deviceSay(who, text, opts.figure)).catch(() => {});   // v2.1.0: device voice reads the resolved text (incl. dynamic overrides like "Hi, ${name}!")
     return Promise.resolve(Voice.play(who, key, opts.figure)).catch(() => {});
   }
   // Say a short sequence (e.g. a joke: question, pause, punchline), each on the same bubble.

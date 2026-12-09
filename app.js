@@ -642,13 +642,13 @@ const Speaker = {
     const v=settings.voice||'device'; const uri=v.startsWith('device:')?v.slice(7):'';
     return this.ttsVoices.find(x=>x.voiceURI===uri) || this.ttsVoices.find(x=>/Samantha/.test(x.name)) || this.ttsVoices.find(x=>/Karen|Moira|Daniel|Tessa|Alex|Ava|Allison|Zoe|Nicky/.test(x.name)) || this.ttsVoices.find(x=>x.default) || this.ttsVoices[0];
   },
-  sayDevice(text){
+  sayDevice(text, opts){
     return new Promise(res=>{
       if (!('speechSynthesis' in window)) return res('no speechSynthesis');
       const go=()=>{
         try{ speechSynthesis.resume(); }catch(e){}
-        const u=new SpeechSynthesisUtterance(text); const v=this.deviceVoice(); if (v) u.voice=v;
-        u.rate=snapSpeed('voiceRate', settings.voiceRate); u.pitch=1;   // the device voice keeps its pitch at any rate
+        const u=new SpeechSynthesisUtterance(text); let v=this.deviceVoice(); if (opts && opts.voiceURI){ const vv=this.ttsVoices.find(x=>x.voiceURI===opts.voiceURI); if (vv) v=vv; } if (v) u.voice=v;
+        u.rate=snapSpeed('voiceRate', settings.voiceRate)*((opts&&opts.rateMul)||1); u.pitch=(opts&&opts.pitch!=null)?opts.pitch:1;   // per-character pitch/rate so Juni & Bixi stay distinct on one device voice (v2.1.0)
         let done=false, started=false; const fin=(why)=>{ if(!done){done=true;res(why);} }; u.onstart=()=>{started=true;}; u.onend=()=>fin(started?'ok':'ended-without-start'); u.onerror=(e)=>fin('error '+(e&&e.error)); setTimeout(()=>fin(started?'ok(timeout)':'TIMEOUT never started'), 2500+text.length*70);
         this.lastUtt=u; speechSynthesis.speak(u);
       };
