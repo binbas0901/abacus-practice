@@ -10,7 +10,7 @@ const NODES = C.NODES, NODE_IDX = Object.fromEntries(NODES.map((n,i)=>[n.id,i]))
 /* ---------------- storage ---------------- */
 const DEFAULTS = {
   count:7, operands:0, sfx:true, speakFeedback:false, name:'',   // speakFeedback = per-problem spoken cheer (Juni verdict + Bixi); off by default (v2.0.6) — it distracted during the set
-  termGap:0.65, sayPlus:true, voice:'juni', voiceRate:1.0, answerPause:0.5,
+  termGap:0.65, sayPlus:true, voice:'juni', voiceRate:1.0, answerPause:0.5, teachDevice:true,
   flashSec:1.0, flashGap:0.2, flashN:3, profiles:[], recPid:null, bixTalks:true, bixVoice:'gigi', settingsVersion:7,
   bixiMistakes:true, bixiSilly:'normal',   // classroom: Bixi makes mistakes in lessons; how often Bixi's silliness fires
 };
@@ -2359,10 +2359,17 @@ async function startListen(p){
 // Say a problem: "seven", "plus five", "minus two", "equals" - with settings.termGap of silence after each number (and
 // before "equals") and at settings.voiceRate. Used by Listen and by "Try it" in the speed panel. alive() turns false
 // when the reading was stopped; returns false then. window.__lastSchedule = [[start, end], ...] in seconds, for tests.
+// v2.1.2: Listen numbers + Show-me narration speak in the device (Apple) voice — Samantha — even when Juni's RECORDED
+// voice is kept for all her character/teaching lines. This is the split BB asked for: Juni everywhere, Samantha only
+// where the stitched voice sounded robotic (the numbers and the worked demo).
+function teachVoiceDevice(){ return ('speechSynthesis' in window) && settings.teachDevice!==false; }
 async function speakTerms(p, alive, pulse){
   const gap=snapSpeed('termGap', settings.termGap); pulse=pulse||(()=>{});
   let scheduled=false;
-  if (Speaker.kind()!=='device'){
+  if (teachVoiceDevice()){
+    try{ Speaker.unlock(); Speaker.revive(); if (Speaker.ctx && Speaker.ctx.state!=='running') await Promise.race([Speaker.ctx.resume(), sleep(800)]); }catch(e){}   // numbers read by the device voice even on Juni's recorded voice
+    if (!alive()) return false;
+  } else if (Speaker.kind()!=='device'){
     await Speaker.prepare(); if (!alive()) return false;
     try{ if (Speaker.ctx && Speaker.ctx.state!=='running') await Promise.race([Speaker.ctx.resume(), sleep(1500)]); }catch(e){}
     scheduled = (p.op!=='mul' || Speaker.hasTimes()) && Speaker.canSchedule() && Speaker.ctx && Speaker.ctx.state==='running';   // mul uses in-voice "times N" clips when present, else device voice
@@ -2875,7 +2882,7 @@ async function playSolution(ab, p, isLive, onText, onTerm){
   const run=async(steps)=>{ for (const s of steps){ if(!isLive()) return; if (/^end\./.test(s.k||'')) continue;   // v2.0.23: skip the per-term "now it shows X" beat entirely (no voice, no caption, no dead pause) — the running total is no longer restated mid-solve
       onText(stepHtml(s));
       let v=ab.value(); const moves=s.do.length;
-      if (Speaker.kind()==='device'){
+      if (teachVoiceDevice()){
         // v2.1.0: Apple voice reads the whole sentence; pace beads across an estimate, then wait for the real line to end.
         const sentence=JuniNarr.sentence(s); const speaking = sentence ? Speaker.sayDevice(sentence) : Promise.resolve('');
         const est = Math.max(900, 450 + sentence.length*52);
@@ -2889,12 +2896,12 @@ async function playSolution(ab, p, isLive, onText, onTerm){
         for (const m of s.do){ if(!isLive()) return; v+=m.delta*Math.pow(10,m.rod); ab.setValue(Math.max(0,v)); if (ab===Tool.ab) Tool.readout(); await sleep(per); }
         await sleep(Math.max(moves?500:1100, (narrMs||0) - moves*per + 220));
       } } };
-  if (p.op==='mul'){ onTerm(1); await run(C.explainMul ? C.explainMul(p.terms[0], p.terms[1]) : []); if (isLive() && ab.value()!==p.answer){ ab.setValue(p.answer); if (ab===Tool.ab) Tool.readout(); } if (isLive()){ onText(`${p.terms[0]} × ${p.terms[1]} = <b>${p.answer}</b>.`); if (Speaker.kind()==='device'){ await Speaker.sayDevice(`${p.terms[0]} times ${p.terms[1]} is ${p.answer}.`); } else { const na=JuniNarr.speakTokens(['now_shows', {n:p.answer}]); await sleep(Math.max(700,(na||0)+220)); } } return; }
+  if (p.op==='mul'){ onTerm(1); await run(C.explainMul ? C.explainMul(p.terms[0], p.terms[1]) : []); if (isLive() && ab.value()!==p.answer){ ab.setValue(p.answer); if (ab===Tool.ab) Tool.readout(); } if (isLive()){ onText(`${p.terms[0]} × ${p.terms[1]} = <b>${p.answer}</b>.`); if (teachVoiceDevice()){ await Speaker.sayDevice(`${p.terms[0]} times ${p.terms[1]} is ${p.answer}.`); } else { const na=JuniNarr.speakTokens(['now_shows', {n:p.answer}]); await sleep(Math.max(700,(na||0)+220)); } } return; }
   for (let i=0;i<p.terms.length;i++){ const d=p.terms[i]; if(!isLive()) return; onTerm(i);
-    if (i===0){ onText(`Start with <b>${d}</b>.`); ab.setValue(d); if (ab===Tool.ab) Tool.readout(); total=d; if (Speaker.kind()==='device'){ await Speaker.sayDevice(`Start with ${d}.`); if(!isLive()) return; } else { const nm=JuniNarr.speakTokens([{n:d}]); await sleep(Math.max(900, (nm||0)+220)); } continue; }
+    if (i===0){ onText(`Start with <b>${d}</b>.`); ab.setValue(d); if (ab===Tool.ab) Tool.readout(); total=d; if (teachVoiceDevice()){ await Speaker.sayDevice(`Start with ${d}.`); if(!isLive()) return; } else { const nm=JuniNarr.speakTokens([{n:d}]); await sleep(Math.max(900, (nm||0)+220)); } continue; }
     await run(C.explain(total,d));
     total+=d; }
-  if (isLive()){ onText(`The answer is <b>${p.answer}</b>.`); if (Speaker.kind()==='device'){ await Speaker.sayDevice(`The answer is ${p.answer}.`); } else { const na=JuniNarr.speakTokens(['now_shows', {n:p.answer}]); await sleep(Math.max(700,(na||0)+220)); } }   // v2.0.23: say the final answer once (intermediate totals are no longer spoken)
+  if (isLive()){ onText(`The answer is <b>${p.answer}</b>.`); if (teachVoiceDevice()){ await Speaker.sayDevice(`The answer is ${p.answer}.`); } else { const na=JuniNarr.speakTokens(['now_shows', {n:p.answer}]); await sleep(Math.max(700,(na||0)+220)); } }   // v2.0.23: say the final answer once (intermediate totals are no longer spoken)
 }
 async function showMe(p){
   dictateToken++; try{ Speaker.stop(); }catch(e){} try{ stopVoices(); }catch(e){}   // v2.0.23 CRITICAL: cut any still-scheduled listen numbers AND Juni/Bixi voices so the demo narration never overlaps them (was teaching wrong numbers)
